@@ -119,3 +119,12 @@ test('debug mode is disabled in production unless ALLOW_DEBUG=1', async () => {
   if (env.v === undefined) delete process.env.VERCEL_ENV; else process.env.VERCEL_ENV = env.v;
   if (env.a === undefined) delete process.env.ALLOW_DEBUG; else process.env.ALLOW_DEBUG = env.a;
 });
+
+test('auth-check validates key and reports integrations without secrets', async () => {
+  const check = require('../api/auth-check');
+  assert.equal((await call(check, { body:{} })).statusCode, 401);
+  const ok = await call(check, { body:{}, headers:KEY });
+  assert.equal(ok.statusCode, 200);
+  assert.equal(typeof ok.body.ntfyConfigured, 'boolean');
+  assert.equal(JSON.stringify(ok.body).includes('secret-topic'), false);
+});

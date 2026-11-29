@@ -2101,6 +2101,7 @@ function renderSettings() {
     +'<input id="apiKeyInput" type="password" autocomplete="off" placeholder="API_WRITE_KEY" value="'+escAttr(localStorage.getItem('idx_api_key')||'')+'" style="flex:1;background:rgba(255,255,255,.06);border:1px solid rgba(255,255,255,.12);border-radius:10px;padding:9px 12px;color:inherit;font-size:12px;">'
     +'<button onclick="saveApiKey()" style="background:rgba(0,202,142,.12);border:1px solid rgba(0,202,142,.4);border-radius:10px;padding:9px 14px;color:'+C.green+';font-size:11px;font-weight:700;">Simpan</button>'
     +'</div></div>'
+    +keyStatusHTML()
     +'<div style="margin-bottom:10px;">'
     +'<div style="font-size:10px;color:'+C.ter+';margin-bottom:5px;">Topic ntfy (rahasiakan)</div>'
     +'<div style="display:flex;gap:6px;">'
@@ -2111,6 +2112,7 @@ function renderSettings() {
       ? '<div style="display:flex;align-items:center;gap:6px;padding:8px 10px;background:rgba(0,202,142,.07);border-radius:10px;font-size:10px;color:'+C.green+';">Aktif · topic: <span class="mono">'+escAttr(localStorage.getItem('ntfy_topic'))+'</span>'
         +'<button onclick="clearNtfyTopic()" style="margin-left:auto;background:rgba(230,43,30,.12);border:1px solid rgba(230,43,30,.3);border-radius:7px;padding:3px 9px;color:'+C.pink+';font-size:10px;">Hapus</button></div>'
       : '<div style="padding:8px 10px;background:rgba(255,255,255,.04);border-radius:10px;font-size:10px;color:'+C.ter+';">Belum dikonfigurasi · notifikasi tidak aktif</div>')
+    +'<button onclick="sendTestAlert()" style="margin-top:10px;background:rgba(0,202,142,.12);border:1px solid rgba(0,202,142,.4);border-radius:10px;padding:9px 14px;color:'+C.green+';font-size:11px;font-weight:700;">Kirim test alert</button>'
     +'</div>';
 }
 function setIntervalSec(s){STATE.syncInterval=s;savePrefs();startSyncTimer();renderSettings();}
@@ -2123,10 +2125,39 @@ function saveNtfyTopic(){
   clearAlertSession();
   renderSettings();
 }
+var KEY_STATUS = { text:'', ok:null };
+function keyStatusHTML() {
+  if (!KEY_STATUS.text) return '';
+  return '<div role="status" style="margin-bottom:10px;padding:8px 10px;border-radius:10px;font-size:10px;background:'+(KEY_STATUS.ok?'rgba(0,202,142,.07)':'rgba(230,43,30,.1)')+';color:'+(KEY_STATUS.ok?C.green:C.pink)+';">'+escAttr(KEY_STATUS.text)+'</div>';
+}
+async function verifyApiKey(){
+  KEY_STATUS = { text:'Memeriksa key...', ok:null };
+  renderSettings();
+  try {
+    var r = await fetch('/api/auth-check', { method:'POST', headers:writeHeaders({'Content-Type':'application/json'}), body:'{}', signal:AbortSignal.timeout(15000) });
+    var j = await r.json().catch(function(){ return {}; });
+    if (r.ok && j.ok) KEY_STATUS = { ok:true, text:'Key valid · ntfy: '+(j.ntfyConfigured?'aktif':'NTFY_TOPIC belum diset di server')+' · Supabase: '+(j.supabaseConfigured?'aktif':'belum diset') };
+    else if (r.status===401) KEY_STATUS = { ok:false, text:'Key salah (tidak sama dengan API_WRITE_KEY di Vercel).' };
+    else if (r.status===503) KEY_STATUS = { ok:false, text:'API_WRITE_KEY belum aktif di server (belum diset / belum redeploy / <16 karakter).' };
+    else if (r.status===404) KEY_STATUS = { ok:false, text:'Endpoint belum ada: deploy terbaru belum live.' };
+    else KEY_STATUS = { ok:false, text:'Gagal: HTTP '+r.status+(j.error?' '+j.error:'') };
+  } catch(e) { KEY_STATUS = { ok:false, text:'Tidak bisa terhubung ke server.' }; }
+  renderSettings();
+}
+async function sendTestAlert(){
+  KEY_STATUS = { text:'Mengirim test alert...', ok:null };
+  renderSettings();
+  try {
+    var r = await fetch('/api/alert', { method:'POST', headers:writeHeaders({'Content-Type':'application/json'}), body:JSON.stringify({symbol:'TEST',action:'WATCH',score:0,confidence:0,price:0,changePct:0,reasons:['Test alert dari IDX Scanner']}), signal:AbortSignal.timeout(15000) });
+    var j = await r.json().catch(function(){ return {}; });
+    KEY_STATUS = r.ok && j.ok ? { ok:true, text:'Test alert terkirim. Cek HP/ntfy.' } : { ok:false, text:'Test gagal: HTTP '+r.status+' '+(j.error||'') };
+  } catch(e) { KEY_STATUS = { ok:false, text:'Tidak bisa terhubung ke server.' }; }
+  renderSettings();
+}
 function saveApiKey(){
   var v=((document.getElementById('apiKeyInput')||{}).value||'').trim();
   try { if(v) localStorage.setItem('idx_api_key',v); else localStorage.removeItem('idx_api_key'); } catch(e){}
-  renderSettings();
+  if (v) { verifyApiKey(); } else { KEY_STATUS = { text:'Key dihapus.', ok:true }; renderSettings(); }
 }
 function clearNtfyTopic(){localStorage.removeItem('ntfy_topic');clearAlertSession();renderSettings();}
 
