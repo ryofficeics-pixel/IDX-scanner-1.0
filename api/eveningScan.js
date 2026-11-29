@@ -7,6 +7,7 @@ const { generateMorningSignal } = require('../lib/engine/bowEngine');
 const { getUniverse } = require('../lib/market/idxUniverse');
 const { sessionContext } = require('../lib/market/idxSession');
 const { setCors } = require('../lib/utils/http');
+const { debugAllowed } = require('../lib/utils/security');
 const foreignFlow = require('../lib/store/foreignFlowStore');
 const { selectHistoryCandidates } = require('../lib/engine/candidateDiscovery');
 const { completedDaily } = require('../lib/market/historyContext');
@@ -43,7 +44,7 @@ module.exports = async function handler(req, res) {
   if (req.method === 'OPTIONS') return res.status(204).end();
   if (req.method !== 'GET') return send(res, 405, { ok:false, error:'METHOD_NOT_ALLOWED' });
 
-  const debug = req.query?.debug === '1';
+  const debug = req.query?.debug === '1' && debugAllowed();
   const mockTime = debug && req.query?.mockTime ? new Date(req.query.mockTime) : null;
   const now = mockTime && Number.isFinite(mockTime.getTime()) ? mockTime : new Date();
   const session = sessionContext(now);

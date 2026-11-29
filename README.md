@@ -19,7 +19,8 @@ Repository:
 - `/api/enrich?symbols=BBCA,BBRI` fetches optional Telmi and Stockbit confirmation data on demand
 - `/api/health` returns service, provider, session, scan, and cache status
 - `/api/idx-quotes` remains available as a legacy quote endpoint
-- `/api/flow-upload` optionally persists CSV broker flow rows to Supabase
+- `/api/flow-upload` optionally persists CSV broker flow rows to Supabase. Requires `API_WRITE_KEY` (`X-API-Key` or `Authorization: Bearer`); rate-limited, max 5000 rows/2 MB.
+- `/api/alert` forwards signals to ntfy. Same `API_WRITE_KEY` requirement. Both write endpoints return 503 until the key is set and have no wildcard CORS (set `ALLOWED_ORIGINS` for cross-origin).
 
 CSV upload is optional and is only for broker-flow enrichment. The core scanner must work without CSV.
 
@@ -128,7 +129,7 @@ STALE DATA — DO NOT TRADE
 
 ## Debug Test Params
 
-Debug fault injection only works when `debug=1`.
+Debug fault injection only works when `debug=1`, and is disabled when `VERCEL_ENV=production` unless `ALLOW_DEBUG=1`.
 
 Supported `/api/scan` query params:
 

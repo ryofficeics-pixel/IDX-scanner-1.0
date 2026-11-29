@@ -18,7 +18,14 @@
  * Body: { symbol, action, score, confidence, price, changePct, reasons }
  */
 
-const { setCors } = require('../lib/utils/http');
+const { setWriteCors } = require('../lib/utils/http');
+const { authorizeWrite, rateLimit, clientId, readJsonBody } = require('../lib/utils/security');
+
+const ALLOWED_ACTIONS = new Set(['STRONG_BUY', 'BUY', 'WATCH']);
+const SYMBOL_RE = /^[A-Z0-9]{2,8}$/;
+function clean(v, max) {
+  return String(v == null ? '' : v).replace(/[^\x20-\x7E\u2022]/g, ' ').replace(/\s+/g, ' ').trim().slice(0, max);
+}
 
 // Read config at call time (not module load) so tests can set env vars without cache-busting.
 function getConfig() {
@@ -42,8 +49,8 @@ function buildNtfyPayload(body) {
   const price      = num(body.price,      0);
   const changePct  = num(body.changePct,  2);
   const reasons    = Array.isArray(body.reasons)
-    ? body.reasons.slice(0, 3).join(' • ')
-    : String(body.reasons || '');
+    ? body.reasons.slice(0, 3).map((r) => clean(r, 120)).join(' • ')
+    : clean(body.reasons, 300);
 
   const title   = `${action} ${symbol} +${changePct}%`;
   const message = `Score ${score} | Confidence ${confidence}% | Price ${price}\n${reasons}`;
@@ -54,10 +61,16 @@ function buildNtfyPayload(body) {
 }
 
 module.exports = async function handler(req, res) {
-  setCors(res, 'POST, OPTIONS');
+  setWriteCors(req, res, 'POST, OPTIONS');
   res.setHeader('Content-Type', 'application/json');
   if (req.method === 'OPTIONS') return res.status(204).end();
   if (req.method !== 'POST') return res.status(405).json({ ok:false, error:'METHOD_NOT_ALLOWED' });
+  if (!authorizeWrite(req, res, (code, body) => res.status(code).json(body))) return;
+  const limit = rateLimit(`alert:${clientId(req)}`, 30, 60 * 1000);
+  if (!limit.allowed) {
+    res.setHeader('Retry-After', String(limit.retryAfterSec));
+    return res.status(429).json({ ok:false, error:'RATE_LIMITED' });
+  }
 
   const { ntfyUrl, ntfyTopic, ntfyToken } = getConfig();
 
@@ -68,19 +81,21 @@ module.exports = async function handler(req, res) {
   // Parse body
   let body;
   try {
-    if (req.body) {
-      body = typeof req.body === 'string' ? JSON.parse(req.body) : req.body;
-    } else {
-      const chunks = [];
-      for await (const chunk of req) chunks.push(chunk);
-      body = JSON.parse(Buffer.concat(chunks).toString('utf8') || '{}');
-    }
+    body = await readJsonBody(req, 16 * 1024);
   } catch (err) {
-    return res.status(400).json({ ok:false, error:'INVALID_JSON', message:err.message });
+    if (err.code === 'PAYLOAD_TOO_LARGE') return res.status(413).json({ ok:false, error:'PAYLOAD_TOO_LARGE' });
+    return res.status(400).json({ ok:false, error:'INVALID_JSON' });
   }
+  if (!body || typeof body !== 'object' || Array.isArray(body)) return res.status(400).json({ ok:false, error:'INVALID_JSON' });
 
   if (!body.symbol || !body.action) {
     return res.status(400).json({ ok:false, error:'MISSING_FIELDS', message:'symbol and action are required' });
+  }
+
+  body.symbol = String(body.symbol).trim().toUpperCase();
+  body.action = String(body.action).trim().toUpperCase();
+  if (!SYMBOL_RE.test(body.symbol) || !ALLOWED_ACTIONS.has(body.action)) {
+    return res.status(400).json({ ok:false, error:'INVALID_FIELDS', message:'invalid symbol or action' });
   }
 
   const { title, message, tags, priority } = buildNtfyPayload(body);
@@ -102,11 +117,10 @@ module.exports = async function handler(req, res) {
       signal:  AbortSignal.timeout(6000),
     });
     if (!ntfyRes.ok) {
-      const text = await ntfyRes.text().catch(() => '');
-      return res.status(502).json({ ok:false, error:'NTFY_ERROR', status:ntfyRes.status, message:text });
+      return res.status(502).json({ ok:false, error:'NTFY_ERROR', status:ntfyRes.status });
     }
-    return res.status(200).json({ ok:true, sent:true, topic:ntfyTopic, title });
+    return res.status(200).json({ ok:true, sent:true, title });
   } catch (err) {
-    return res.status(502).json({ ok:false, error:'NTFY_FETCH_FAILED', message:err.message });
+    return res.status(502).json({ ok:false, error:'NTFY_FETCH_FAILED' });
   }
 };

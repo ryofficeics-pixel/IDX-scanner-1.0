@@ -64,3 +64,11 @@ test('external detail is escaped and explicitly separated from core scoring', ()
   assert.doesNotMatch(rendered, /<img src=x/);
   assert.match(rendered, /Stockbit Gateway/);
 });
+
+test('sanitizeDeep strips HTML metacharacters and prototype keys from payloads', () => {
+  const app = loadFrontend();
+  const out = app.sanitizeDeep(JSON.parse('{"name":"<img src=x onerror=1>","a":[{"b":"x\\"y\'z"}],"__proto__":{"p":1}}'));
+  assert.equal(out.name.includes('<'), false);
+  assert.equal(out.a[0].b.includes('"'), false);
+  assert.equal(Object.keys(out).includes('__proto__'), false);
+});

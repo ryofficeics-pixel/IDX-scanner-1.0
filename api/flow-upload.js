@@ -1,7 +1,11 @@
 'use strict';
 
-const { setCors: _setCorsBase } = require('../lib/utils/http');
-function setCors(res) { _setCorsBase(res, 'POST, OPTIONS'); }
+const { setWriteCors } = require('../lib/utils/http');
+const { authorizeWrite, rateLimit, clientId, readJsonBody } = require('../lib/utils/security');
+
+const MAX_ROWS = 5000;
+const MAX_BODY_BYTES = 2 * 1024 * 1024;
+const SYMBOL_RE = /^[A-Z0-9]{2,8}$/;
 function num(v) {
   const n = Number(v);
   return Number.isFinite(n) ? n : null;
@@ -13,7 +17,9 @@ function normalizeDate(v) {
   return Number.isFinite(d.getTime()) ? d.toISOString().slice(0, 10) : null;
 }
 function toDbRow(row) {
-  const symbol = String(row.symbol || '').trim().toUpperCase().replace('.JK', '');
+  if (!row || typeof row !== 'object') throw new Error('row must be an object');
+  const symbol = String(row.symbol || '').trim().toUpperCase().replace(/\.JK$/, '');
+  if (!SYMBOL_RE.test(symbol)) throw new Error('invalid symbol');
   const tradeDate = normalizeDate(row.tradeDate || row.trade_date);
   if (!symbol) throw new Error('symbol required');
   if (!tradeDate) throw new Error('tradeDate required');
@@ -28,22 +34,21 @@ function toDbRow(row) {
     freq_buy: num(row.freqBuy),
     freq_sell: num(row.freqSell),
     volume_avg5d: num(row.volumeAvg5d),
-    source: row.source || 'api-upload',
+    source: String(row.source || 'api-upload').replace(/[^\w .:-]/g, '').slice(0, 40) || 'api-upload',
     updated_at: new Date().toISOString(),
   };
 }
-async function readBody(req) {
-  if (req.body) return typeof req.body === 'string' ? JSON.parse(req.body) : req.body;
-  const chunks = [];
-  for await (const chunk of req) chunks.push(chunk);
-  return JSON.parse(Buffer.concat(chunks).toString('utf8') || '{}');
-}
-
 module.exports = async function handler(req, res) {
-  setCors(res);
+  setWriteCors(req, res, 'POST, OPTIONS');
   res.setHeader('Content-Type', 'application/json');
   if (req.method === 'OPTIONS') return res.status(204).end();
   if (req.method !== 'POST') return res.status(405).json({ status:'error', error:'METHOD_NOT_ALLOWED' });
+  if (!authorizeWrite(req, res, (code, body) => res.status(code).json(body))) return;
+  const limit = rateLimit(`flow:${clientId(req)}`, 20, 60 * 1000);
+  if (!limit.allowed) {
+    res.setHeader('Retry-After', String(limit.retryAfterSec));
+    return res.status(429).json({ status:'error', error:'RATE_LIMITED' });
+  }
 
   const url = process.env.SUPABASE_URL;
   const key = process.env.SUPABASE_SERVICE_ROLE_KEY;
@@ -53,13 +58,15 @@ module.exports = async function handler(req, res) {
 
   let body;
   try {
-    body = await readBody(req);
+    body = await readJsonBody(req, MAX_BODY_BYTES);
   } catch (error) {
-    return res.status(400).json({ status:'error', error:'INVALID_JSON', message:error.message });
+    if (error.code === 'PAYLOAD_TOO_LARGE') return res.status(413).json({ status:'error', error:'PAYLOAD_TOO_LARGE' });
+    return res.status(400).json({ status:'error', error:'INVALID_JSON' });
   }
 
   const rows = Array.isArray(body) ? body : body.rows;
   if (!Array.isArray(rows)) return res.status(400).json({ status:'error', error:'ROWS_ARRAY_REQUIRED' });
+  if (rows.length > MAX_ROWS) return res.status(413).json({ status:'error', error:'TOO_MANY_ROWS', max:MAX_ROWS });
 
   const accepted = [];
   const rejected = [];
@@ -76,7 +83,9 @@ module.exports = async function handler(req, res) {
   }
 
   const endpoint = `${url.replace(/\/$/,'')}/rest/v1/idx_flow_data?on_conflict=symbol,trade_date`;
-  const upsert = await fetch(endpoint, {
+  let upsert;
+  try {
+  upsert = await fetch(endpoint, {
     method:'POST',
     headers:{
       apikey:key,
@@ -85,11 +94,15 @@ module.exports = async function handler(req, res) {
       Prefer:'resolution=merge-duplicates',
     },
     body:JSON.stringify(accepted),
+    signal:AbortSignal.timeout(15000),
   });
+  } catch (error) {
+    return res.status(502).json({ status:'error', error:'SUPABASE_UNREACHABLE' });
+  }
 
   if (!upsert.ok) {
-    const text = await upsert.text();
-    return res.status(502).json({ status:'error', error:'SUPABASE_UPSERT_FAILED', message:text, accepted:accepted.length, rejected });
+    // Upstream body is not echoed: it can leak schema/config details.
+    return res.status(502).json({ status:'error', error:'SUPABASE_UPSERT_FAILED', upstreamStatus:upsert.status, accepted:accepted.length, rejected });
   }
 
   return res.status(200).json({ status:'ok', accepted:accepted.length, rejected:rejected.length, rejectedRows:rejected });

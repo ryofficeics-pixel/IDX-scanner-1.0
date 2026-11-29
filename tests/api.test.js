@@ -6,9 +6,9 @@ const scan = require('../api/scan');
 const health = require('../api/health');
 const alert = require('../api/alert');
 
-function call(handler, query = {}, { method = 'GET', body = undefined } = {}) {
+function call(handler, query = {}, { method = 'GET', body = undefined, headers = {} } = {}) {
   return new Promise((resolve, reject) => {
-    const req = { method, query, body };
+    const req = { method, query, body, headers };
     const res = {
       headers:{},
       statusCode:200,
@@ -21,8 +21,11 @@ function call(handler, query = {}, { method = 'GET', body = undefined } = {}) {
   });
 }
 
-function callPost(handler, body = {}) {
-  return call(handler, {}, { method:'POST', body });
+const TEST_KEY = 'test-write-key-0123456789';
+process.env.API_WRITE_KEY = TEST_KEY;
+
+function callPost(handler, body = {}, headers = { 'x-api-key':TEST_KEY }) {
+  return call(handler, {}, { method:'POST', body, headers });
 }
 
 test('scan returns enhanced diagnostics', async () => {
@@ -56,7 +59,9 @@ test('partial invalid symbols populate failedSymbols', async () => {
 test('debug fault flags only work with debug=1', async () => {
   const withoutDebug = await call(scan, { symbols:'BBCA', forceProviderFail:'1' });
   const withDebug = await call(scan, { symbols:'BBCA', debug:'1', forceProviderFail:'1' });
-  assert.equal(withoutDebug.body.summary.noData < 1, true);
+  // Deterministic: assert on the applied flags, not on live provider data.
+  assert.equal(withoutDebug.body.diagnostics.debugFlags, null);
+  assert.equal(withDebug.body.diagnostics.debugFlags.forceProviderFail, true);
   assert.equal(withDebug.body.summary.noData, 1);
 });
 

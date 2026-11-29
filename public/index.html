@@ -344,6 +344,23 @@ var STATE = {
 // ----
 var LS_KEY = 'idx_flow_cache_v2';
 var PREF_KEY = 'idx_flow_preferences_v2';
+// Defense in depth: scan payload strings are rendered via innerHTML. Strip HTML
+// metacharacters from every string once on ingestion (enrich data is escaped at render).
+function sanitizeDeep(v, depth) {
+  depth = depth || 0;
+  if (depth > 12) return null;
+  if (typeof v === 'string') return v.replace(/[<>"`]/g, '').replace(/'/g, '\u2019');
+  if (Array.isArray(v)) return v.map(function(x){ return sanitizeDeep(x, depth + 1); });
+  if (v && typeof v === 'object') {
+    var out = {};
+    Object.keys(v).forEach(function(k){
+      if (k === '__proto__' || k === 'constructor' || k === 'prototype') return;
+      out[k] = sanitizeDeep(v[k], depth + 1);
+    });
+    return out;
+  }
+  return v;
+}
 function safeJsonParse(raw, fallback) {
   try { return JSON.parse(raw); } catch(e) { return fallback; }
 }
@@ -365,6 +382,7 @@ function loadFromLocalCache() {
     var raw = localStorage.getItem(LS_KEY);
     if (!raw) return null;
     var obj = safeJsonParse(raw, null);
+    if (obj && obj.payload) obj.payload = sanitizeDeep(obj.payload);
     return obj && obj.payload ? obj : null;
   } catch(e) { return null; }
 }
@@ -613,7 +631,7 @@ async function fetchScanPayload(params) {
     signal: AbortSignal.timeout(70000)
   });
   if (!res.ok) throw new Error('HTTP ' + res.status);
-  var payload = await res.json();
+  var payload = sanitizeDeep(await res.json());
   validatePayload(payload);
   return payload;
 }
@@ -796,11 +814,18 @@ function forceSync() { fetchLive(true); }
 // ----
 // Tracks symbols already alerted this session to avoid duplicate pushes.
 var _alertedSymbols = new Set();
+function writeKey() { try { return (localStorage.getItem('idx_api_key') || '').trim(); } catch(e) { return ''; } }
+function writeHeaders(extra) {
+  var h = Object.assign({}, extra || {});
+  var k = writeKey();
+  if (k) h['X-API-Key'] = k;
+  return h;
+}
 
 function sendStrongBuyAlerts(payload) {
   // Only send if user has configured an ntfy topic in localStorage.
   var topic = (localStorage.getItem('ntfy_topic') || '').trim();
-  if (!topic) return;
+  if (!topic || !writeKey()) return;
 
   var strongBuys = (payload && payload.recommendations && payload.recommendations.strongBuy) || [];
   strongBuys.forEach(function(sig) {
@@ -811,7 +836,7 @@ function sendStrongBuyAlerts(payload) {
 
     fetch('/api/alert', {
       method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
+      headers: writeHeaders({ 'Content-Type': 'application/json' }),
       body: JSON.stringify({
         symbol:     sig.symbol,
         action:     sig.action || 'STRONG_BUY',
@@ -2071,13 +2096,19 @@ function renderSettings() {
     +'<div style="font-size:12px;font-weight:700;color:'+C.warning+';margin-bottom:4px;letter-spacing:.04em;">PUSH ALERTS (ntfy)</div>'
     +'<div style="font-size:10px;color:'+C.ter+';margin-bottom:12px;">Kirim notifikasi ke HP saat sinyal STRONG_BUY ditemukan. Gunakan <a href="https://ntfy.sh" target="_blank" style="color:'+C.cyan+';">ntfy.sh</a> atau server sendiri.</div>'
     +'<div style="margin-bottom:10px;">'
+    +'<div style="font-size:10px;color:'+C.ter+';margin-bottom:5px;">API write key (untuk alert &amp; upload; disimpan hanya di browser ini)</div>'
+    +'<div style="display:flex;gap:6px;">'
+    +'<input id="apiKeyInput" type="password" autocomplete="off" placeholder="API_WRITE_KEY" value="'+escAttr(localStorage.getItem('idx_api_key')||'')+'" style="flex:1;background:rgba(255,255,255,.06);border:1px solid rgba(255,255,255,.12);border-radius:10px;padding:9px 12px;color:inherit;font-size:12px;">'
+    +'<button onclick="saveApiKey()" style="background:rgba(0,202,142,.12);border:1px solid rgba(0,202,142,.4);border-radius:10px;padding:9px 14px;color:'+C.green+';font-size:11px;font-weight:700;">Simpan</button>'
+    +'</div></div>'
+    +'<div style="margin-bottom:10px;">'
     +'<div style="font-size:10px;color:'+C.ter+';margin-bottom:5px;">Topic ntfy (rahasiakan)</div>'
     +'<div style="display:flex;gap:6px;">'
-    +'<input id="ntfyTopicInput" type="text" placeholder="contoh: idx-scanner-abc123" value="'+(localStorage.getItem('ntfy_topic')||'')+'" style="flex:1;background:rgba(255,255,255,.06);border:1px solid rgba(255,255,255,.12);border-radius:10px;padding:9px 12px;color:#fff;font-size:11px;font-family:DM Mono,monospace;outline:none;">'
+    +'<input id="ntfyTopicInput" type="text" placeholder="contoh: idx-scanner-abc123" value="'+escAttr(localStorage.getItem('ntfy_topic')||'')+'" style="flex:1;background:rgba(255,255,255,.06);border:1px solid rgba(255,255,255,.12);border-radius:10px;padding:9px 12px;color:#fff;font-size:11px;font-family:DM Mono,monospace;outline:none;">'
     +'<button onclick="saveNtfyTopic()" style="background:rgba(0,202,142,.12);border:1px solid rgba(0,202,142,.4);border-radius:10px;padding:9px 14px;color:'+C.green+';font-size:11px;font-weight:700;">Simpan</button>'
     +'</div></div>'
     +(localStorage.getItem('ntfy_topic')
-      ? '<div style="display:flex;align-items:center;gap:6px;padding:8px 10px;background:rgba(0,202,142,.07);border-radius:10px;font-size:10px;color:'+C.green+';">Aktif · topic: <span class="mono">'+localStorage.getItem('ntfy_topic')+'</span>'
+      ? '<div style="display:flex;align-items:center;gap:6px;padding:8px 10px;background:rgba(0,202,142,.07);border-radius:10px;font-size:10px;color:'+C.green+';">Aktif · topic: <span class="mono">'+escAttr(localStorage.getItem('ntfy_topic'))+'</span>'
         +'<button onclick="clearNtfyTopic()" style="margin-left:auto;background:rgba(230,43,30,.12);border:1px solid rgba(230,43,30,.3);border-radius:7px;padding:3px 9px;color:'+C.pink+';font-size:10px;">Hapus</button></div>'
       : '<div style="padding:8px 10px;background:rgba(255,255,255,.04);border-radius:10px;font-size:10px;color:'+C.ter+';">Belum dikonfigurasi · notifikasi tidak aktif</div>')
     +'</div>';
@@ -2090,6 +2121,11 @@ function saveNtfyTopic(){
   if(v) localStorage.setItem('ntfy_topic',v);
   else localStorage.removeItem('ntfy_topic');
   clearAlertSession();
+  renderSettings();
+}
+function saveApiKey(){
+  var v=((document.getElementById('apiKeyInput')||{}).value||'').trim();
+  try { if(v) localStorage.setItem('idx_api_key',v); else localStorage.removeItem('idx_api_key'); } catch(e){}
   renderSettings();
 }
 function clearNtfyTopic(){localStorage.removeItem('ntfy_topic');clearAlertSession();renderSettings();}
@@ -2165,7 +2201,7 @@ async function uploadFlowRows(rows) {
   try {
     var res = await fetch('/api/flow-upload', {
       method:'POST',
-      headers:{'Content-Type':'application/json','Accept':'application/json'},
+      headers:writeHeaders({'Content-Type':'application/json','Accept':'application/json'}),
       body:JSON.stringify({rows:rows}),
       signal: AbortSignal.timeout(20000)
     });
@@ -2216,11 +2252,11 @@ function handleUpload(input) {
     if(log){
       log.innerHTML='<div class="card" style="padding:14px 16px;margin-bottom:14px;">'
         +'<div style="font-size:11px;font-weight:700;color:'+C.sec+';margin-bottom:8px;">IMPORT LOG</div>'
-        +'<div class="mono" style="font-size:10px;color:'+C.cyan+';margin-bottom:3px;">File: '+file.name+'</div>'
+        +'<div class="mono" style="font-size:10px;color:'+C.cyan+';margin-bottom:3px;">File: '+escAttr(file.name)+'</div>'
         +'<div class="mono" style="font-size:10px;color:'+C.green+';">Rows accepted: '+accepted.length+'</div>'
         +'<div class="mono" style="font-size:10px;color:'+(rejected.length?C.orange:C.green)+';">Rows rejected: '+rejected.length+'</div>'
         +'<div class="mono" style="font-size:10px;color:'+C.sec+';">Saved: localStorage'+(remote.status==='ok'?' + Supabase':'')+'</div>'
-        +(remote.error?'<div class="mono" style="font-size:10px;color:'+C.orange+';margin-top:4px;">Remote: '+remote.error+'</div>':'')
+        +(remote.error?'<div class="mono" style="font-size:10px;color:'+C.orange+';margin-top:4px;">Remote: '+escAttr(remote.error)+'</div>':'')
         +(rejected.length?'<div style="font-size:10px;color:'+C.ter+';margin-top:6px;">'+rejected.slice(0,4).join('<br>')+'</div>':'')
         +'</div>';
     }

@@ -19,6 +19,7 @@ const { updateScanState } = require('../lib/runtime/scanState');
 const foreignFlow = require('../lib/store/foreignFlowStore');
 
 const { setCors } = require('../lib/utils/http');
+const { debugAllowed } = require('../lib/utils/security');
 const { withTimeout, providerBudget } = require('../lib/utils/async');
 function send(res, status, body) { res.status(status).json(body); }
 function emptyRecs() {
@@ -109,7 +110,7 @@ module.exports = async function handler(req, res) {
   const bounded = providerBudget();
   const limit = Math.max(1, Math.min(Number(req.query?.limit) || 120, 1000));
   const offset = Math.max(0, Number(req.query?.offset) || 0);
-  const debug = req.query?.debug === '1';
+  const debug = req.query?.debug === '1' && debugAllowed();
   const mockTime = debug && req.query?.mockTime ? new Date(String(req.query.mockTime)) : null;
   const now = mockTime && Number.isFinite(mockTime.getTime()) ? mockTime : new Date();
   const forceProviderFail = debug && req.query?.forceProviderFail === '1';
@@ -146,6 +147,7 @@ module.exports = async function handler(req, res) {
     providerLatencyMs:0,
     cacheHit:false,
     cacheAgeMs:0,
+    debugFlags:debug ? { forceProviderFail, forceQuoteFail, forceChartFail, corruptOneSymbol, mockProviderDelayMs, mockTime:Boolean(mockTime) } : null,
     scanStartedAt,
     scanFinishedAt:null,
     dataFreshness:'live',
