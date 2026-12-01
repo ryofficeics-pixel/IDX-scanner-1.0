@@ -94,6 +94,14 @@ Capture refuses to overwrite an existing dataset. Replay data stays under ignore
 
 The replay uses completed five-minute bars, prior completed daily context, next-open entries, costs, and conservative same-bar target/stop handling. Its chronological 60/20/20 split is one holdout experiment, not a multi-year or multi-fold profitability validation. A sampled present-day universe cannot prove whole-exchange discovery coverage or eliminate survivorship bias.
 
+## Calendar, Universe and Flow Fallback
+
+Ported from [fzn0x/idx](https://github.com/fzn0x/idx) (MIT, see `THIRD_PARTY_NOTICES.md`):
+
+- `data/idx-holidays.json` + `lib/market/holidays.js`: IDX trading holidays. The session is `CLOSED` (with `closedReason` / `holiday`) on holidays, and `/api/scan` returns `tradingDay` and `lastTradingDate`. Update the JSON when IDX announces a new holiday; years without rows only close weekends.
+- `data/idx-symbols.json`: +51 issuers from the KSEI register that were missing.
+- Opt-in `IPOT_FLOW_ENABLED=1`: for up to 20 candidates the IDX summary did not cover, fills foreign buy/sell/net from Indo Premier's public broker-summary pages for the last completed session, and attaches a `bandar` (top-N broker concentration) reading to the signal. `bandar` is informational and never changes score or gates. Figures of a million or more are rounded by the source (`rounded: true`). Failures degrade to "no flow".
+
 ## Cache Behavior
 
 Server cache:

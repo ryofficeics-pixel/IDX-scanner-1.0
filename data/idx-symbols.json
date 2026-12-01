@@ -5446,5 +5446,311 @@
     "name": "PT Mitra Komunikasi Nusantara Tbk",
     "sector": "IDX",
     "rank": 908
+  },
+  {
+    "symbol": "ARMY",
+    "name": "PT ARMIDIAN KARYATAMA Tbk",
+    "sector": "IDX",
+    "rank": 909
+  },
+  {
+    "symbol": "ARTI",
+    "name": "PT RATU PRABU ENERGI Tbk",
+    "sector": "IDX",
+    "rank": 910
+  },
+  {
+    "symbol": "BIKA",
+    "name": "PT BINAKARYA JAYA ABADI Tbk",
+    "sector": "IDX",
+    "rank": 911
+  },
+  {
+    "symbol": "BOSS",
+    "name": "PT BORNEO OLAH SARANA SUKSES Tbk",
+    "sector": "IDX",
+    "rank": 912
+  },
+  {
+    "symbol": "BTEL",
+    "name": "PT BAKRIE TELECOM Tbk",
+    "sector": "IDX",
+    "rank": 913
+  },
+  {
+    "symbol": "CBMF",
+    "name": "PT CAHAYA BINTANG MEDAN Tbk",
+    "sector": "IDX",
+    "rank": 914
+  },
+  {
+    "symbol": "CNTX",
+    "name": "PT CENTEX Tbk SERI A PREFEREN",
+    "sector": "IDX",
+    "rank": 915
+  },
+  {
+    "symbol": "COWL",
+    "name": "PT COWELL DEVELOPMENT Tbk",
+    "sector": "IDX",
+    "rank": 916
+  },
+  {
+    "symbol": "CPRI",
+    "name": "PT CAPRI NUSA SATU PROPERTI Tbk",
+    "sector": "IDX",
+    "rank": 917
+  },
+  {
+    "symbol": "DEAL",
+    "name": "PT DEWATA FREIGHTINTERNATIONAL Tbk",
+    "sector": "IDX",
+    "rank": 918
+  },
+  {
+    "symbol": "DUCK",
+    "name": "PT JAYA BERSAMA INDO Tbk",
+    "sector": "IDX",
+    "rank": 919
+  },
+  {
+    "symbol": "ENVY",
+    "name": "PT ENVY TECHNOLOGIES INDONESIA Tbk",
+    "sector": "IDX",
+    "rank": 920
+  },
+  {
+    "symbol": "ETWA",
+    "name": "PT ETERINDO WAHANATAMA Tbk",
+    "sector": "IDX",
+    "rank": 921
+  },
+  {
+    "symbol": "GAMA",
+    "name": "PT AKSARA GLOBAL DEVELOPMENT Tbk",
+    "sector": "IDX",
+    "rank": 922
+  },
+  {
+    "symbol": "GOLL",
+    "name": "PT GOLDEN PLANTATION Tbk",
+    "sector": "IDX",
+    "rank": 923
+  },
+  {
+    "symbol": "HKMU",
+    "name": "PT HK METALS UTAMA Tbk",
+    "sector": "IDX",
+    "rank": 924
+  },
+  {
+    "symbol": "HOME",
+    "name": "PT HOTEL MANDARINE REGENCY Tbk",
+    "sector": "IDX",
+    "rank": 925
+  },
+  {
+    "symbol": "HOTL",
+    "name": "PT SARASWATI GRIYA LESTARI Tbk",
+    "sector": "IDX",
+    "rank": 926
+  },
+  {
+    "symbol": "IIKP",
+    "name": "PT INTI AGRI RESOURCES Tbk",
+    "sector": "IDX",
+    "rank": 927
+  },
+  {
+    "symbol": "JSKY",
+    "name": "PT SKY ENERGY INDONESIA Tbk",
+    "sector": "IDX",
+    "rank": 928
+  },
+  {
+    "symbol": "KAYU",
+    "name": "PT DARMI BERSAUDARA Tbk",
+    "sector": "IDX",
+    "rank": 929
+  },
+  {
+    "symbol": "KBRI",
+    "name": "PT KERTAS BASUKI RACHMAT INDONESIA Tbk",
+    "sector": "IDX",
+    "rank": 930
+  },
+  {
+    "symbol": "LCGP",
+    "name": "PT EUREKA PRIMA JAKARTA Tbk",
+    "sector": "IDX",
+    "rank": 931
+  },
+  {
+    "symbol": "LMAS",
+    "name": "PT LIMAS INDONESIA MAKMUR Tbk",
+    "sector": "IDX",
+    "rank": 932
+  },
+  {
+    "symbol": "MABA",
+    "name": "PT MARGA ABHINAYA ABADI Tbk",
+    "sector": "IDX",
+    "rank": 933
+  },
+  {
+    "symbol": "MAGP",
+    "name": "PT MULTI AGRO GEMILANG PLANTATION Tbk",
+    "sector": "IDX",
+    "rank": 934
+  },
+  {
+    "symbol": "META",
+    "name": "PT NUSANTARA INFRASTRUCTURE Tbk",
+    "sector": "IDX",
+    "rank": 935
+  },
+  {
+    "symbol": "MTRA",
+    "name": "PT MITRA PEMUDA Tbk",
+    "sector": "IDX",
+    "rank": 936
+  },
+  {
+    "symbol": "NUSA",
+    "name": "PT SINERGI MEGAH INTERNUSA Tbk",
+    "sector": "IDX",
+    "rank": 937
+  },
+  {
+    "symbol": "OCAP",
+    "name": "PT ONIX CAPITAL Tbk",
+    "sector": "IDX",
+    "rank": 938
+  },
+  {
+    "symbol": "PLAS",
+    "name": "PT POLARIS INVESTAMA TBK",
+    "sector": "IDX",
+    "rank": 939
+  },
+  {
+    "symbol": "POLL",
+    "name": "PT POLLUX PROPERTIES INDONESIA Tbk",
+    "sector": "IDX",
+    "rank": 940
+  },
+  {
+    "symbol": "POOL",
+    "name": "PT POOL ADVISTA INDONESIA Tbk",
+    "sector": "IDX",
+    "rank": 941
+  },
+  {
+    "symbol": "POSA",
+    "name": "PT BLISS PROPERTI INDONESIA Tbk",
+    "sector": "IDX",
+    "rank": 942
+  },
+  {
+    "symbol": "PURE",
+    "name": "PT TRINITAN METALS AND MINERALS Tbk",
+    "sector": "IDX",
+    "rank": 943
+  },
+  {
+    "symbol": "RIMO",
+    "name": "PT RIMO INTERNATIONAL LESTARI Tbk",
+    "sector": "IDX",
+    "rank": 944
+  },
+  {
+    "symbol": "SBAT",
+    "name": "PT SEJAHTERA BINTANG ABADI TEXTILE Tbk",
+    "sector": "IDX",
+    "rank": 945
+  },
+  {
+    "symbol": "SCPI",
+    "name": "PT ORGANON PHARMA INDONESIA Tbk",
+    "sector": "IDX",
+    "rank": 946
+  },
+  {
+    "symbol": "SIMA",
+    "name": "PT SIWANI MAKMUR Tbk",
+    "sector": "IDX",
+    "rank": 947
+  },
+  {
+    "symbol": "SKYB",
+    "name": "PT NORTHCLIFF CITRANUSA INDONESIA Tbk",
+    "sector": "IDX",
+    "rank": 948
+  },
+  {
+    "symbol": "SMRU",
+    "name": "PT SMR UTAMA Tbk",
+    "sector": "IDX",
+    "rank": 949
+  },
+  {
+    "symbol": "SRIL",
+    "name": "PT SRI REJEKI ISMAN Tbk",
+    "sector": "IDX",
+    "rank": 950
+  },
+  {
+    "symbol": "SUGI",
+    "name": "PT SUGIH ENERGY Tbk",
+    "sector": "IDX",
+    "rank": 951
+  },
+  {
+    "symbol": "TDPM",
+    "name": "PT TRIDOMAIN PERFORMANCE MATERIALS Tbk",
+    "sector": "IDX",
+    "rank": 952
+  },
+  {
+    "symbol": "TECH",
+    "name": "PT INDOSTERLING TECHNOMEDIA Tbk",
+    "sector": "IDX",
+    "rank": 953
+  },
+  {
+    "symbol": "TOYS",
+    "name": "PT SUNINDO ADIPERSADA Tbk",
+    "sector": "IDX",
+    "rank": 954
+  },
+  {
+    "symbol": "TRAM",
+    "name": "PT TRADA ALAM MINERA Tbk",
+    "sector": "IDX",
+    "rank": 955
+  },
+  {
+    "symbol": "TRIL",
+    "name": "PT TRIWIRA INSANLESTARI Tbk",
+    "sector": "IDX",
+    "rank": 956
+  },
+  {
+    "symbol": "TRIO",
+    "name": "PT TRIKOMSEL OKE Tbk",
+    "sector": "IDX",
+    "rank": 957
+  },
+  {
+    "symbol": "UNIT",
+    "name": "PT CAHAYA PERMATA SEJAHTERA Tbk",
+    "sector": "IDX",
+    "rank": 958
+  },
+  {
+    "symbol": "WSKT",
+    "name": "PT WASKITA KARYA (PERSERO) Tbk",
+    "sector": "IDX",
+    "rank": 959
   }
 ]

@@ -17,6 +17,8 @@ const candidateState = require('../lib/store/candidateState');
 const { completedDaily } = require('../lib/market/historyContext');
 const { updateScanState } = require('../lib/runtime/scanState');
 const foreignFlow = require('../lib/store/foreignFlowStore');
+const ipotFlow = require('../lib/providers/ipotFlow');
+const tradingCalendar = require('../lib/market/holidays');
 
 const { setCors } = require('../lib/utils/http');
 const { debugAllowed } = require('../lib/utils/security');
@@ -244,6 +246,18 @@ module.exports = async function handler(req, res) {
   const candidates = selectHistoryCandidates(discoveryQuotes, priorStates, Math.min(signalConfig.historyCandidateLimit, allQuotes.length));
   diagnostics.historyCandidateCount = candidates.length;
   const historyBySymbol = {};
+  let ipotFlows = new Map();
+  if (!debug && ipotFlow.enabled()) {
+    try {
+      const r = await bounded('IPOT_FLOW', 10000, () => ipotFlow.collectIpotFlow(candidates, idxFlow, now));
+      ipotFlows = r.flows;
+      diagnostics.ipotFlowCount = r.flows.size;
+      diagnostics.ipotFlowSession = r.date;
+      if (r.attempted && !r.flows.size) diagnostics.warnings.push('IPOT flow returned no data');
+    } catch (error) {
+      diagnostics.warnings.push(`IPOT flow failed: ${error.message}`);
+    }
+  }
   let ihsgDaily = [];
   try {
     ihsgDaily = await bounded('IHSG_DAILY', 5000, () => idxApi.getDailyHistory('^JKSE', '1y', '1d'));
@@ -294,7 +308,8 @@ module.exports = async function handler(req, res) {
     // foreignBuy/Sell, netBuy, freqBuy/Sell without requiring a manual CSV upload.
     // Fields are only applied when the IDX endpoint returned data for this symbol;
     // existing Yahoo-sourced fields (price, volume) are never overwritten.
-    const flow = idxFlow.get(symbol);
+    const ipotEntry = ipotFlows.get(symbol);
+    const flow = idxFlow.get(symbol) || ipotEntry?.flow;
     const stock = {
       ...q,
       avgVolume20:historyBySymbol[symbol]?.avgVolume20 ?? q.avgVolume20,
@@ -311,11 +326,12 @@ module.exports = async function handler(req, res) {
       } : {}),
     };
     // Persist today's IDX flow data for 3-day cumulative computation
-    if (!debug && stock.netBuy != null && flow?.tradeDate === marketDate) {
+    if (!debug && stock.netBuy != null && (flow?.tradeDate === marketDate || flow?.source === 'ipot')) {
       await bounded('FLOW_RECORD', 1500, () => foreignFlow.record(symbol, stock.netBuy, stock.foreignBuy, stock.foreignSell, flow.tradeDate)).catch(() => null);
     }
     const histories = { ...(historyBySymbol[symbol] || {}), ihsgDaily, now };
     const sig = generateSignal(stock, market, session, histories);
+    if (ipotEntry?.bandar) sig.bandar = ipotEntry.bandar;
     signals.push(sig);
     pushRec(recs, sig);
     if (histories.daily && histories.daily.length) {
@@ -363,8 +379,10 @@ module.exports = async function handler(req, res) {
     generatedAt,
     lastUpdated:diagnostics.providerDataTimestamp,
     marketDate,
+    tradingDay:tradingCalendar.isTradingDay(marketDate),
+    lastTradingDate:tradingCalendar.isTradingDay(marketDate) ? marketDate : tradingCalendar.previousTradingDay(marketDate),
     timezone:'Asia/Jakarta',
-    session:{ status:session.status, sessionProgress:session.sessionProgress, expectedVolumeProgress:session.expectedVolumeProgress },
+    session:{ status:session.status, sessionProgress:session.sessionProgress, expectedVolumeProgress:session.expectedVolumeProgress, closedReason:session.closedReason || null, holiday:session.holiday || null },
     market,
     summary:{
       scanned:symbols.length,
