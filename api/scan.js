@@ -253,7 +253,9 @@ module.exports = async function handler(req, res) {
       ipotFlows = r.flows;
       diagnostics.ipotFlowCount = r.flows.size;
       diagnostics.ipotFlowSession = r.date;
-      if (r.attempted && !r.flows.size) diagnostics.warnings.push('IPOT flow returned no data');
+      diagnostics.ipotFlowAttempted = r.attempted;
+      if (r.errors.length) diagnostics.ipotFlowErrors = r.errors;
+      if (r.attempted && !r.flows.size) diagnostics.warnings.push(`IPOT flow returned no data${r.errors[0] ? ` (${r.errors[0]})` : ''}`);
     } catch (error) {
       diagnostics.warnings.push(`IPOT flow failed: ${error.message}`);
     }

@@ -107,6 +107,8 @@ test('collectIpotFlow: only symbols lacking flow, bounded, degrades on errors', 
   assert.equal(r.flows.get('BBBB').flow.source, 'ipot');
   assert.equal(r.date, '2026-12-28'); // 17:00 WIB, session over
   assert.ok(r.flows.get('BBBB').bandar);
+  assert.deepEqual(r.errors, ['CCCC:boom']);
+  assert.equal(r.attempted, 2);
 });
 
 test('universe has unique, well-formed symbols', () => {
@@ -114,4 +116,18 @@ test('universe has unique, well-formed symbols', () => {
   assert.equal(new Set(symbols).size, symbols.length);
   assert.ok(symbols.every((s) => /^[A-Z0-9]{2,6}$/.test(s)));
   assert.ok(symbols.length >= 950);
+});
+
+test('collectIpotFlow reports why flow is missing', async () => {
+  const none = ipot.parse(fx('brokersummary_bbca_20261017_no_trades.html'));
+  const traded = ipot.parse(fx('brokersummary_bbca_20261014.html'));
+  const quotes = [{ symbol: 'AAAA', volume: 3, lastPrice: 1 }, { symbol: 'BBBB', volume: 2, lastPrice: 1 }, { symbol: 'CCCC', volume: 1, lastPrice: 1 }];
+  const getSessionFlow = async (symbol) => {
+    if (symbol === 'AAAA') return { flow: null, summary: none, foreign: none };
+    if (symbol === 'BBBB') return { flow: null, summary: traded, foreign: none };
+    throw new Error('IPOT_HTTP_403');
+  };
+  const r = await collectIpotFlow(quotes, new Map(), new Date('2026-12-02T10:00:00Z'), { getSessionFlow, concurrency: 1 });
+  assert.equal(r.flows.size, 0);
+  assert.deepEqual(r.errors, ['AAAA:NO_TRADES_PUBLISHED', 'BBBB:FOREIGN_PAGE_EMPTY', 'CCCC:IPOT_HTTP_403']);
 });
