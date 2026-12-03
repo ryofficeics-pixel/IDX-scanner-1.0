@@ -14,7 +14,8 @@
     "backtest:test": "node scripts/intradayBacktest.js .replay-cache/replay-data.json test",
     "test:e2e": "playwright test",
     "test:gateway": "npm --prefix stockbit-gateway test",
-    "test:stress": "node tests/stress.js"
+    "test:stress": "node tests/stress.js",
+    "test:engines": "node --test engines/test/*.test.js"
   },
   "devDependencies": {
     "@playwright/test": "^1.60.0"
