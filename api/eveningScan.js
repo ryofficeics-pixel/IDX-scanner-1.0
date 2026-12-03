@@ -4,6 +4,7 @@ const cache = require('../lib/cache/memoryCache');
 const idxData = require('../lib/providers/idxDataProvider');
 const yahoo = require('../lib/providers/yahooProvider');
 const { generateMorningSignal } = require('../lib/engine/bowEngine');
+const { evaluateMomentumLeader } = require('../lib/engine/momentumLeader');
 const { getUniverse } = require('../lib/market/idxUniverse');
 const { sessionContext } = require('../lib/market/idxSession');
 const { setCors } = require('../lib/utils/http');
@@ -90,6 +91,7 @@ module.exports = async function handler(req, res) {
   diagnostics.scanned = topCandidates.length;
 
   const results = [];
+  const momentumLeaders = [];
   const failures = [];
   await mapLimit(topCandidates, 8, async ({ symbol, row }) => {
     try {
@@ -131,6 +133,8 @@ module.exports = async function handler(req, res) {
         source: ihsgQuote?.source || 'idx-surface',
         timestamp: new Date().toISOString(),
       };
+      const leader = evaluateMomentumLeader(symbol, daily, ihsgDaily, now);
+      if (leader.eligible) momentumLeaders.push({ ...leader, name:symbol, lastPrice:row.lastPrice });
       const bow = generateMorningSignal(stock, market, { daily, ihsgDaily, now });
       if (bow && (bow.action === 'BOW_BUY' || bow.morningEligible)) results.push(bow);
     } catch (err) {
@@ -166,10 +170,12 @@ module.exports = async function handler(req, res) {
       total: diagnostics.total,
       morningBoomCount: morningBoomPicks.length,
       bowWatchlistCount: bowWatchlist.length,
+      momentumLeaderCount: momentumLeaders.length,
       failedCount: diagnostics.failed,
     },
     morningBoomPicks,
     bowWatchlist,
+    momentumLeaders: momentumLeaders.sort((a, b) => b.score - a.score).slice(0, 20),
     diagnostics,
   };
   cache.set(cacheKey, payload);

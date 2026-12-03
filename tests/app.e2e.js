@@ -146,3 +146,16 @@ test('empty TOP BUY state is explicit', async ({ page }) => {
   await page.goto(local.url);
   await expect(page.locator('body')).toContainText('Belum ada BUY valid dari auto scan saat ini');
 });
+
+test('momentum leader STRONG BUY renders with stop and exit plan', async ({ page }) => {
+  const base = sampleScan();
+  const payload = sampleScan({
+    recommendations:{ ...base.recommendations, momentumLeader:[{ symbol:'ANTM', action:'STRONG_BUY', category:'MOMENTUM_LEADER', eligible:true, signalDate:'2026-12-02', lastClose:3200, score:80,
+      relativeStrength3M:24.5, volumeRatio:2.1, trigger:'BREAKOUT_55D', plan:{ stopLoss:3010, stopPct:-5.9, maxHoldDays:30 }, reasons:[], rejectReasons:[] }] },
+  });
+  await page.route('**/api/scan**', (route) => route.fulfill({ contentType:'application/json', body:JSON.stringify(payload) }));
+  await page.goto(local.url);
+  await expect(page.locator('body')).toContainText('STRONG BUY - MOMENTUM LEADER');
+  await expect(page.locator('body')).toContainText('ANTM');
+  await expect(page.locator('body')).toContainText('Stop 3.010');
+});

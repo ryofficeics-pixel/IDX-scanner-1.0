@@ -11,6 +11,7 @@ const idxData = require('../lib/providers/idxDataProvider');
 const fallback = require('../lib/providers/fallbackProvider');
 const { generateSignal } = require('../lib/engine/signalEngine');
 const { generateBowSignal } = require('../lib/engine/bowEngine');
+const { evaluateMomentumLeader } = require('../lib/engine/momentumLeader');
 const { selectHistoryCandidates } = require('../lib/engine/candidateDiscovery');
 const signalConfig = require('../lib/config/signalConfig');
 const candidateState = require('../lib/store/candidateState');
@@ -25,7 +26,7 @@ const { debugAllowed } = require('../lib/utils/security');
 const { withTimeout, providerBudget } = require('../lib/utils/async');
 function send(res, status, body) { res.status(status).json(body); }
 function emptyRecs() {
-  return { buyOnWeakness:[], bowWatch:[], strongBuy:[], beliPagi:[], beliSore:[], topBuy:[], topGainers:[], accumulationProxy:[], distributionProxy:[], araCandidates:[], earlyMomentum:[], morningWatch:[], risk:[], hold:[], sell:[] };
+  return { buyOnWeakness:[], bowWatch:[], strongBuy:[], momentumLeader:[], beliPagi:[], beliSore:[], topBuy:[], topGainers:[], accumulationProxy:[], distributionProxy:[], araCandidates:[], earlyMomentum:[], morningWatch:[], risk:[], hold:[], sell:[] };
 }
 function pushRec(recs, sig) {
   if (sig.action === 'STRONG_BUY') recs.strongBuy.push(sig);
@@ -346,6 +347,9 @@ module.exports = async function handler(req, res) {
       const bow = generateBowSignal(stock, { ...market, ihsgReturn3M }, histories);
       sig.buyOnWeakness = bow;
       pushBowRec(recs, bow);
+      const leader = evaluateMomentumLeader(symbol, histories.daily, ihsgDaily, now);
+      sig.momentumLeader = leader;
+      if (leader.eligible) recs.momentumLeader.push({ ...leader, name:stock.name, lastPrice:stock.lastPrice, changePct:sig.changePct });
     }
   }
   diagnostics.signalLatencyMs = Date.now() - signalStartedAt;
@@ -394,6 +398,7 @@ module.exports = async function handler(req, res) {
       bowWatchCount:recs.bowWatch.length,
       morningBoomCount:recs.buyOnWeakness.filter((b) => (b.morningBoom?.score ?? 0) >= 50).length,
       strongBuyCount:recs.strongBuy.length,
+      momentumLeaderCount:recs.momentumLeader.length,
       buyCount:signals.filter((s) => s.action === 'BUY' || s.action === 'STRONG_BUY').length,
       holdCount:signals.filter((s) => s.action === 'HOLD' || s.action === 'WATCH').length,
       sellCount:signals.filter((s) => s.action === 'SELL' || s.action === 'AVOID').length,

@@ -599,11 +599,11 @@ function mergeScanPayload(base, next) {
   summary.valid = num(summary.valid) + num(nextSummary.valid);
   summary.noData = num(summary.noData) + num(nextSummary.noData);
   summary.errorCount = num(summary.errorCount) + num(nextSummary.errorCount);
-  ['strongBuyCount','buyOnWeaknessCount','bowWatchCount','buyCount','holdCount','sellCount','topGainerCount','accumulationProxyCount','distributionProxyCount'].forEach(function(k){
+  ['strongBuyCount','momentumLeaderCount','buyOnWeaknessCount','bowWatchCount','buyCount','holdCount','sellCount','topGainerCount','accumulationProxyCount','distributionProxyCount'].forEach(function(k){
     summary[k] = num(summary[k]) + num(nextSummary[k]);
   });
   merged.summary = summary;
-  var buckets = ['strongBuy','beliPagi','beliSore','buyOnWeakness','bowWatch','topBuy','topGainers','accumulationProxy','distributionProxy','risk','hold','sell'];
+  var buckets = ['strongBuy','momentumLeader','beliPagi','beliSore','buyOnWeakness','bowWatch','topBuy','topGainers','accumulationProxy','distributionProxy','risk','hold','sell'];
   buckets.forEach(function(bucket){
     var bySymbol = {};
     (merged.recommendations[bucket] || []).concat((next.recommendations && next.recommendations[bucket]) || []).forEach(function(sig){
@@ -639,7 +639,7 @@ async function fetchScanPayload(params) {
 function symbolsForExternalEnrichment(payload) {
   var recs = payload && payload.recommendations ? payload.recommendations : {};
   var symbols = [];
-  ['buyOnWeakness','bowWatch','strongBuy','topBuy','beliPagi','beliSore'].forEach(function(key){
+  ['momentumLeader','buyOnWeakness','bowWatch','strongBuy','topBuy','beliPagi','beliSore'].forEach(function(key){
     (recs[key] || []).forEach(function(row){ if (row && row.symbol) symbols.push(row.symbol); });
   });
   (STATE.watchlist || []).forEach(function(symbol){ symbols.push(symbol); });
@@ -1479,6 +1479,25 @@ function freshnessPanelHTML() {
       .map(function(m){return '<div><div style="font-size:8px;color:'+C.ter+';text-transform:uppercase;letter-spacing:.06em;margin-bottom:2px;">'+m[0]+'</div><div class="mono" style="font-size:10px;color:'+m[2]+';font-weight:700;word-break:break-all;">'+m[1]+'</div></div>';}).join('')
     +'</div></div>';
 }
+function momentumLeaderCardHTML(m){
+  var p = m.plan || {};
+  return '<div onclick="openDetail(\''+escAttr(m.symbol)+'\')" style="min-width:190px;cursor:pointer;background:rgba(0,255,156,.08);border:1px solid rgba(0,255,156,.35);border-radius:12px;padding:10px;">'
+    +'<div style="display:flex;justify-content:space-between;"><span style="font-weight:900;">'+escAttr(m.symbol)+'</span><span class="mono" style="font-size:10px;color:'+C.green+';font-weight:900;">STRONG BUY</span></div>'
+    +'<div class="mono" style="font-size:12px;margin-top:4px;">Close '+fmtPrice(Math.round(num(m.lastClose)))+' | RS +'+num(m.relativeStrength3M).toFixed(1)+' | Vol '+num(m.volumeRatio).toFixed(1)+'x</div>'
+    +'<div style="font-size:9px;color:'+C.ter+';margin-top:4px;line-height:1.4;">'+escAttr(m.trigger==='BREAKOUT_55D'?'Breakout high 55h':'Dekat high 52 minggu')+' | sinyal '+escAttr(m.signalDate||'-')+'</div>'
+    +'<div style="font-size:9px;margin-top:4px;line-height:1.4;">Entry: open besok | <span style="color:'+C.pink+';">Stop '+fmtPrice(num(p.stopLoss))+' ('+num(p.stopPct).toFixed(1)+'%)</span><br>Exit: close &lt; MA10, maks '+num(p.maxHoldDays)+' hari</div>'
+    +'</div>';
+}
+
+function momentumLeaderPanelHTML(){
+  var scan = STATE.scanResult;
+  var list = (scan && scan.recommendations && scan.recommendations.momentumLeader) || [];
+  var head = '<div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:7px;"><span style="font-size:10px;font-weight:900;color:'+C.green+';letter-spacing:.06em;">STRONG BUY - MOMENTUM LEADER (EOD)</span><span class="mono" style="font-size:10px;color:'+C.green+';">'+list.length+'</span></div>';
+  var note = '<div style="font-size:9px;color:'+C.ter+';line-height:1.4;margin-top:6px;">Backtest 2024-06..2026-12 (setelah fee): win 39%, rata-rata +5.8%/trade, PF 2.3. Win rate rendah: profit dari sedikit trade besar, WAJIB pakai stop &amp; exit MA10. Bukan jaminan.</div>';
+  if (!list.length) return '<div style="margin-bottom:10px;">'+head+'<div style="padding:10px 12px;background:rgba(255,255,255,.035);border:1px solid rgba(255,255,255,.08);border-radius:12px;color:'+C.ter+';font-size:10px;line-height:1.45;">Tidak ada STRONG BUY. Syarat: IHSG &gt; MA50, RS 3 bulan &ge; +15 poin vs IHSG, tren naik, volume &ge;1.5x, breakout 55h / dekat high 52 minggu.</div>'+note+'</div>';
+  return '<div style="margin-bottom:10px;">'+head+'<div class="hscroll">'+list.slice(0,8).map(momentumLeaderCardHTML).join('')+'</div>'+note+'</div>';
+}
+
 function recommendationPanelHTML(enriched) {
   var strong = enriched.filter(isStrongBuyCandidate).sort(function(a,b){return b.trading.conf-a.trading.conf;});
   var bow = enriched.filter(isBowCandidate).sort(function(a,b){return num(b.buyOnWeakness.score)-num(a.buyOnWeakness.score);});
@@ -1498,6 +1517,7 @@ function recommendationPanelHTML(enriched) {
     : 'Auto scan aktif';
   return '<div class="card" style="padding:14px 16px;margin-bottom:14px;border-color:rgba(0,255,156,.22);background:radial-gradient(ellipse at 20% 0%,rgba(0,255,156,.10),rgba(255,255,255,.04) 62%);">'
     +freshnessPanelHTML()
+    +momentumLeaderPanelHTML()
     +'<div style="display:flex;justify-content:space-between;align-items:flex-start;gap:10px;margin-bottom:10px;">'
     +'<div><div style="font-size:12px;font-weight:900;color:'+C.green+';letter-spacing:.06em;">BOW PRIORITY</div><div style="font-size:10px;color:'+C.ter+';margin-top:3px;">'+scanInfo+'</div></div>'
     +'<div class="mono" style="font-size:10px;font-weight:900;color:'+C.green+';text-align:right;">'+bow.length+' BUY<br><span style="color:'+C.yellow+';">'+bowWatch.length+' WATCH</span></div></div>'
