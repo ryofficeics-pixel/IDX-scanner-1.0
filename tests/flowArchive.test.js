@@ -82,3 +82,22 @@ test('flow-record endpoint is fail-closed', async () => {
   assert.equal(res.code, 400);
   process.env.API_WRITE_KEY = prevW ?? ''; process.env.CRON_SECRET = prevC ?? '';
 });
+
+test('backfillStep walks back from the cursor and stops on source failure', async () => {
+  const { backfillStep } = require('../lib/runtime/flowRecorder');
+  let cursor = '2026-12-02';
+  const seen = [];
+  const deps = {
+    readCursor:async () => cursor,
+    writeCursor:async (_, d) => { cursor = d; return { ok:true }; },
+    sleep:async () => {},
+    upsertDaily:async (rows) => ({ ok:true, written:rows.length }),
+    getStockSummaryForDate:async (d) => { seen.push(d); if (d === '2026-11-26') throw new Error('HTTP 403'); return [{ symbol:'BBCA', close:1, tradeDate:d }]; },
+  };
+  const r = await backfillStep({ maxDays:6, pauseMs:0, deps });
+  assert.deepEqual(seen, ['2026-12-01', '2026-11-30', '2026-11-27', '2026-11-26']);
+  assert.equal(r.stopped, 'source_failed');
+  assert.equal(cursor, '2026-11-27');
+  const floor = await backfillStep({ maxDays:3, pauseMs:0, floor:'2026-11-27', deps:{ ...deps, readCursor:async () => '2026-11-27' } });
+  assert.equal(floor.stopped, 'reached_floor');
+});

@@ -322,7 +322,8 @@ Daily foreign flow and broker summaries are not available historically from free
 - Schema: `supabase/migrations/20261203000000_flow_archive.sql` creates `idx_daily_flow` (all stocks per day: OHLC, volume, value, frequency, foreign buy/sell/net) and `idx_broker_summary` (IPOT top brokers per side). RLS is on with no policies, so only the service role can read or write.
 - `/api/flow-record` records the latest completed session. A Vercel Cron runs it on weekdays at 10:40 UTC (17:40 WIB). Auth: `Authorization: Bearer $CRON_SECRET` (Vercel sends it when `CRON_SECRET` is set) or `API_WRITE_KEY`. `?date=YYYY-MM-DD` re-records a day. The response reports each source's status (`ok`, `source_failed`, `date_mismatch`, `write_failed`). It never stores a day the source labels with another date.
 - IPOT broker rows are archived for the 40 most-traded symbols when `IPOT_FLOW_ENABLED=1`.
-- Backfill history from your own computer (IDX blocks most cloud IPs):
+- History also fills automatically: each cron run records up to 6 older sessions (walking back to `FLOW_BACKFILL_FROM`, default 2021-01-04; `FLOW_BACKFILL=0` disables). `GET /api/flow-record?mode=backfill` (same auth) records up to 10 older sessions per call, so an external scheduler (e.g. cron-job.org with the `Authorization` header) can finish the history in about a day. It stops at the first source failure.
+- Or backfill history from your own computer (IDX blocks most cloud IPs):
   `SUPABASE_URL=... SUPABASE_SERVICE_ROLE_KEY=... node scripts/backfillFlow.js --from 2021-01-04 --to 2026-12-02`
   It sends one request every 4 s, upserts (safe to re-run), and stops after 5 consecutive failures; resume with `--from`. Use `--out file.jsonl` to save without Supabase.
 
