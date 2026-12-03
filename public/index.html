@@ -516,6 +516,7 @@ function applyPayload(p) {
       STATE.liveQuotes[sig.symbol] = quote;
     });
     addLog((p.summary ? p.summary.scanned : flattenScanRecommendations(p).length) + ' saham discan. Sumber: ' + STATE.provider);
+    if (p.summary && (p.summary.researchUpgradedCount || p.summary.researchDowngradedCount)) addLog('Filter riset: ' + num(p.summary.researchUpgradedCount) + ' naik ke STRONG BUY, ' + num(p.summary.researchDowngradedCount) + ' diturunkan ke BUY');
     return;
   }
   var quotes = p.quotes || {};
@@ -1536,6 +1537,43 @@ function recommendationPanelHTML(enriched) {
 // ----
 // PAGE: DASHBOARD
 // ----
+// ----
+// UPDATE LOG (dashboard): what changed in the engine, newest first. Keep entries short and factual.
+// ----
+var UPDATE_LOG = [
+  { date:'2026-12-03', title:'Filter riset konfluensi untuk STRONG BUY', items:[
+    'STRONG BUY diturunkan ke BUY bila ada red flag: tren turun (harga < MA50 < MA200), resistance terlalu dekat (R:R < 1,5), likuiditas < Rp 1 M/hari, atau distribusi broker besar.',
+    'BUY dinaikkan ke STRONG BUY hanya bila grade riset A, R:R ≥ 2, risiko bukan HIGH, kualitas data ≥ 80 dan confidence ≥ 65. WATCH/HOLD tidak pernah dinaikkan.',
+    'Rencana trading baru di kartu saham: area entry, stop di bawah support, TP1 di resistance, TP2 = 3R, harga impas setelah fee — semua sesuai fraksi harga BEI.',
+    'Uji 5 tahun (97 saham likuid): grade A rata-rata −0,18% vs dasar −0,53% per trade (sebelum 2025) dan +0,60% vs −0,75% (2025–2026). Filter, bukan jaminan hasil.'
+  ]},
+  { date:'2026-12-03', title:'Riset mesin analisa (studi Vestora)', items:[
+    'Mesin baru: batas ARA/ARB & fraksi, valuasi (Graham, DCF, Lynch, Gordon), fundamental point-in-time, bandarmology broker, absorpsi harga (bid-offer), backtest bebas look-ahead.',
+    'Dokumentasi & bukti: folder VESTORA-ENGINE-RESEARCH di repositori.'
+  ]}
+];
+
+function updateLogHTML() {
+  var sum = STATE.scanResult && STATE.scanResult.summary;
+  var live = '';
+  if (sum && (sum.researchUpgradedCount != null || sum.researchDowngradedCount != null)) {
+    live = '<div style="display:flex;gap:8px;margin:8px 0 2px;flex-wrap:wrap;">'
+      + badgeHTML('NAIK KE STRONG BUY: ' + num(sum.researchUpgradedCount), C.green, 'rgba(0,255,156,.12)', 9, true)
+      + badgeHTML('DITURUNKAN KE BUY: ' + num(sum.researchDowngradedCount), C.orange, 'rgba(255,140,60,.12)', 9, true)
+      + '<span style="font-size:9px;color:' + C.ter + ';align-self:center;">scan terakhir</span></div>';
+  }
+  return '<div class="card" style="padding:12px 14px;margin-bottom:12px;" data-testid="update-log">'
+    + '<div style="display:flex;justify-content:space-between;align-items:center;"><span style="font-size:11px;font-weight:700;color:' + C.cyan + ';letter-spacing:.06em;">UPDATE LOG</span>'
+    + '<span style="font-size:9px;color:' + C.ter + ';">' + UPDATE_LOG[0].date + '</span></div>'
+    + live
+    + UPDATE_LOG.map(function(u, i){
+        return '<details' + (i === 0 ? ' open' : '') + ' style="margin-top:8px;"><summary style="cursor:pointer;font-size:11px;font-weight:700;color:' + C.sec + ';">' + u.date + ' · ' + u.title + '</summary>'
+          + '<ul style="margin:6px 0 0 16px;padding:0;font-size:10px;line-height:1.5;color:rgba(255,255,255,.75);">'
+          + u.items.map(function(t){ return '<li>' + t + '</li>'; }).join('') + '</ul></details>';
+      }).join('')
+    + '</div>';
+}
+
 function renderDashboard() {
   var enriched = getEnriched().filter(function(s){ return DEFAULT_QUOTE_SET.has(s.symbol) || STATE.watchlist.includes(s.symbol) || STATE.liveQuotes[s.symbol]; });
   var ihsg = STATE.liveIHSG && validPrice(STATE.liveIHSG.price) ? STATE.liveIHSG : {price:null,chg:null,pctChg:null,high:null,low:null,marketState:'UNKNOWN'};
@@ -1576,6 +1614,7 @@ function renderDashboard() {
       ['SELL',enriched.filter(function(s){return s.trading.action==='SELL';}).length,C.pink],
       ['NAIK',enriched.filter(function(s){return s.pctChg>0;}).length,C.green]]
      .map(function(m){return '<div style="text-align:center;"><div class="mono" style="font-size:17px;font-weight:800;color:'+m[2]+';">'+m[1]+'</div><div style="font-size:8px;color:'+C.ter+';">'+m[0]+'</div></div>';}).join('')+'</div></div>'
+    +updateLogHTML()
     +recommendationPanelHTML(enriched)
     +'<div style="margin-bottom:12px;"><div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:8px;"><span style="font-size:11px;font-weight:700;color:'+C.green+';letter-spacing:.06em;">TOP BUY SIGNALS</span><button onclick="showPage(\'signals\')" style="color:'+C.cyan+';font-size:11px;">Semua &gt;</button></div>'
     +(buys.length?'<div class="hscroll">'+buys.slice(0,8).map(miniCardHTML).join('')+'</div>':'<div style="padding:12px;background:rgba(255,255,255,.035);border:1px solid rgba(255,255,255,.08);border-radius:12px;color:'+C.ter+';font-size:11px;line-height:1.45;">Belum ada BUY valid dari auto scan saat ini. Kandidat yang naik tetap tampil di Top Gainers dan proxy akumulasi/distribusi.</div>')+'</div>'
