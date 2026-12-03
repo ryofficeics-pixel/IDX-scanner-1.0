@@ -8,7 +8,7 @@
   "scripts": {
     "check": "node scripts/check.js",
     "test": "npm run check && npm run test:api && npm run test:gateway",
-    "test:api": "node --test tests/api.test.js tests/enrich.test.js tests/frontend.test.js tests/signal.test.js tests/momentumLeader.test.js tests/earlyDetection.test.js tests/discoveryApi.test.js tests/security.test.js tests/integration.test.js",
+    "test:api": "node --test tests/api.test.js tests/enrich.test.js tests/frontend.test.js tests/signal.test.js tests/momentumLeader.test.js tests/flowArchive.test.js tests/earlyDetection.test.js tests/discoveryApi.test.js tests/security.test.js tests/integration.test.js",
     "backtest:capture": "node scripts/captureReplayData.js",
     "backtest:development": "node scripts/intradayBacktest.js .replay-cache/replay-data.json development",
     "backtest:test": "node scripts/intradayBacktest.js .replay-cache/replay-data.json test",

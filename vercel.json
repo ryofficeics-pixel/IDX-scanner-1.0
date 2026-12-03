@@ -5,6 +5,9 @@
     },
     "api/eveningScan.js": {
       "maxDuration": 60
+    },
+    "api/flow-record.js": {
+      "maxDuration": 60
     }
   },
   "rewrites": [
@@ -46,6 +49,12 @@
           "value": "max-age=63072000; includeSubDomains"
         }
       ]
+    }
+  ],
+  "crons": [
+    {
+      "path": "/api/flow-record",
+      "schedule": "40 10 * * 1-5"
     }
   ]
 }
