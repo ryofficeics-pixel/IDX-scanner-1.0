@@ -1493,7 +1493,7 @@ function momentumLeaderPanelHTML(){
   var scan = STATE.scanResult;
   var list = (scan && scan.recommendations && scan.recommendations.momentumLeader) || [];
   var head = '<div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:7px;"><span style="font-size:10px;font-weight:900;color:'+C.green+';letter-spacing:.06em;">STRONG BUY - MOMENTUM LEADER (EOD)</span><span class="mono" style="font-size:10px;color:'+C.green+';">'+list.length+'</span></div>';
-  var note = '<div style="font-size:9px;color:'+C.ter+';line-height:1.4;margin-top:6px;">Backtest 2024-06..2026-12 (setelah fee): win 39%, rata-rata +5.8%/trade, PF 2.3. Win rate rendah: profit dari sedikit trade besar, WAJIB pakai stop &amp; exit MA10. Bukan jaminan.</div>';
+  var note = '<div style="font-size:9px;color:'+C.ter+';line-height:1.4;margin-top:6px;">Backtest top-300 (bias survivorship): win 37%, +4.1%/trade. Di saham peringkat 301-620: rugi di 3 dari 4 periode, hanya untung saat reli 2025-26. Edge BELUM terbukti &mdash; pakai stop, exit MA10, dan ukuran posisi kecil.</div>';
   if (!list.length) return '<div style="margin-bottom:10px;">'+head+'<div style="padding:10px 12px;background:rgba(255,255,255,.035);border:1px solid rgba(255,255,255,.08);border-radius:12px;color:'+C.ter+';font-size:10px;line-height:1.45;">Tidak ada STRONG BUY. Syarat: IHSG &gt; MA50, RS 3 bulan &ge; +15 poin vs IHSG, tren naik, volume &ge;1.5x, breakout 55h / dekat high 52 minggu.</div>'+note+'</div>';
   return '<div style="margin-bottom:10px;">'+head+'<div class="hscroll">'+list.slice(0,8).map(momentumLeaderCardHTML).join('')+'</div>'+note+'</div>';
 }

@@ -1,5 +1,5 @@
 const fs=require('fs');
-const syms=require('../../data/idx-symbols.json').slice(0,300).map(r=>r.symbol).concat(['^JKSE']);
+const syms=require('../../data/idx-symbols.json').slice(Number(process.env.FROM||0),Number(process.env.TO||300)).map(r=>r.symbol).concat(['^JKSE']);
 const out={};let i=0;
 async function one(s){const y=s==='^JKSE'?s:s+'.JK';
  for(let a=0;a<3;a++){try{const r=await fetch(`https://query2.finance.yahoo.com/v8/finance/chart/${encodeURIComponent(y)}?range=6y&interval=1d&events=split,div`,{headers:{'User-Agent':'Mozilla/5.0'}});

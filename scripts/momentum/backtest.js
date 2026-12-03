@@ -1,4 +1,4 @@
-const D=JSON.parse(require('fs').readFileSync(process.env.MOMENTUM_DATA || '.replay-cache/momentum-data.json'));
+const D=JSON.parse(require('fs').readFileSync(process.env.BTDATA||'.replay-cache/momentum-data.json'));
 const ih=D['^JKSE'];delete D['^JKSE'];
 const ihIdx=new Map(ih.map((r,i)=>[r.d,i]));
 const ihC=ih.map(r=>r.c);
@@ -29,6 +29,7 @@ function trade(f,i,ex){const e=i+1;if(e>=f.c.length)return null;const entry=f.o[
   if(j>e&&f.o[j]<=stop){px=f.o[j];break} if(f.l[j]<=stop){px=stop;break}
   if(tgt){if(j>e&&f.o[j]>=tgt){px=f.o[j];break} if(f.h[j]>=tgt){px=tgt;break}}
   if(ex.mr&&f.c[j]>f.ma5[j]){px=f.c[j];break}
+  if(ex.pc&&f.c[j]>=entry*(1+ex.pc)){px=f.c[j];break}
   if(ex.trail&&f.c[j]<f.ma10[j]&&j>e){px=f.c[j];break}}
  if(px==null){if(j>=f.c.length)return null;px=f.c[j-1]}
  const s=slip(f.tv20[i]);const r=(px*(1-s)*(1-FEE_S))/(entry*(1+s)*(1+FEE_B))-1;return {r,days:j-e+1,d:f.d[i]}}
@@ -54,7 +55,7 @@ function run(name,p,ex,from,to,minTv,reg,rsTop){const res=[];
 function stats(t){if(!t.length)return {n:0};const r=t.map(x=>x.r);const m=r.reduce((a,b)=>a+b,0)/r.length;const sd=Math.sqrt(r.reduce((a,b)=>a+(b-m)**2,0)/r.length);
  const w=r.filter(x=>x>0);const gp=w.reduce((a,b)=>a+b,0),gl=-r.filter(x=>x<=0).reduce((a,b)=>a+b,0);
  return {n:r.length,win:+(w.length/r.length*100).toFixed(1),avg:+(m*100).toFixed(2),pf:+(gp/(gl||1e-9)).toFixed(2),t:+(m/(sd/Math.sqrt(r.length))).toFixed(2),days:+(t.reduce((a,b)=>a+b.days,0)/t.length).toFixed(1)}}
-module.exports={run,stats,STRATS,EXITS,S};
+module.exports={run,stats,STRATS,EXITS,S,ihC,ihIdx,sma};
 if(require.main===module){
  const [TR0,TR1,TE0,TE1]=['2021-06-01','2024-05-31','2024-06-01','2026-12-31'];
  const rows=[];

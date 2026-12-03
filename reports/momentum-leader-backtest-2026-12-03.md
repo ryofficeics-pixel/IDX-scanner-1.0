@@ -30,3 +30,16 @@ Median trade is a loss (−2% to −4%); profit comes from a minority of large w
 - Results depend heavily on 2025. 2024 and 2026 were near break-even.
 - No delisted stocks, ARB/ARA lock-ups or suspension modelled. Trade-level stats, not portfolio equity.
 - In `/api/scan`, only the bounded history-candidate set (≤72 symbols) is evaluated, so some leaders may be missed.
+
+## Validation update (same day) — 70% win-rate search and unseen universe
+Goal requested: ≥70% win rate. Requirement used: positive net expectancy too, otherwise a high win rate is meaningless.
+
+**Momentum Leader on an unseen universe (IDX ranks 301–620, 321 symbols):** 283 trades, win 29.3%, avg +1.36%, PF 1.19.
+Sub-periods: 2021-06..2022 −3.3%, 2023..2024-05 −4.4%, 2024-06..2025-06 −1.9%, 2025-07..2026 +4.5%. The edge seen in the top-300 is largely survivorship bias and the 2025 rally.
+
+**70% win-rate candidates:**
+- Wide-stop / small-target exits reach 75–85% win rate, but expectancy is ≤0 after costs (round trip ≈0.9–1.4%).
+- Best found on top-300: trend (close > MA20 > MA50 > MA200) + RS ≥ +25 + breadth ≥55% and rising, target 1.5 ATR / stop 6 ATR / 60 days: 81% win, +2.2%/trade. **Rejected:** avg loss −24% (worst −60%), and on ranks 301–620 it lost −1.8%/trade (worst −76%).
+- Broad grid, 1,782 configs (9 entries × liquidity × regime × RS × 11 exits), scored on 2 universes × 4 sub-periods: **no config was positive in all 8 cells; maximum 5/8.** No config met ≥70% win rate together with positive expectancy across cells.
+
+**Conclusion:** with daily OHLCV technicals and IDX costs, no robust ≥70% win-rate strategy exists in this search space. More parameter search would only fit noise. Different information is needed (point-in-time index membership including delisted names, historical broker/foreign flow, fundamentals), plus forward paper-trading.
