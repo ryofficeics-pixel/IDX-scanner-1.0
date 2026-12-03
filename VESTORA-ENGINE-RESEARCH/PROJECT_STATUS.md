@@ -1,6 +1,6 @@
 # PROJECT_STATUS — 2026-12-03
 
-Current phase: **6 (validation) done for observable scope; 7 (integration) = plan awaiting approval.**
+Current phase: **7 — integrated** (approved 2026-12-03): `lib/engine/researchConfluence.js` wired into `/api/scan` (mode `RESEARCH_CONFLUENCE`, default `gate`); validation in `verification/CONFLUENCE_VALIDATION.md`.
 
 | Module | Discovery | Formula | Implementation | Validation |
 |---|---|---|---|---|
@@ -22,4 +22,5 @@ Next actions:
 2. Collect FV + score details for ≥5 stocks (U-01, U-02, H-11..H-13).
 3. Bulk IDX OHLCV incl. delisted symbols → run momentum vs random backtest and the event study for breakout/accumulation/absorption (Q-05).
 4. PIT financial-report provider (IDX XBRL).
-5. Approve `reconstruction/INTEGRATION_PLAN.md`, then wire `/api/research/*` behind a flag.
+5. Track live outcomes of `researchAdjustment` (upgraded/downgraded) vs unadjusted signals; re-run `scripts/validateConfluence.js` on post-2026-12-03 data.
+6. Optional: `/api/research/*` endpoints from INTEGRATION_PLAN.

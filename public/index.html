@@ -1038,6 +1038,18 @@ function calcTrading(s) {
     var ab = action==='BUY'?'rgba(0,255,156,.14)':action==='SELL'?'rgba(123,66,188,.14)':'rgba(255,207,37,.12)';
     var reasons = (sig.reasons || []).map(function(t){ return {t:t, p:true}; })
       .concat((sig.warnings || []).map(function(t){ return {t:t, p:false}; }));
+    // Tick-correct plan from the research confluence layer (support/resistance + ATR) when available.
+    var tp = sig.tradePlan;
+    if (tp && validPrice(tp.entry) && validPrice(tp.stop) && validPrice(tp.tp1)) {
+      return {
+        action:action, ac:ac, ab:ab, ag:ac, conf:Math.round(clamp(sig.confidence || 0,0,100)),
+        slabel:(sig.confidence||0)>=80?'SANGAT KUAT':(sig.confidence||0)>=60?'KUAT':(sig.confidence||0)>=40?'SEDANG':'LEMAH',
+        scolor:(sig.confidence||0)>=80?C.green:(sig.confidence||0)>=60?C.cyan:(sig.confidence||0)>=40?C.yellow:C.orange,
+        eL:tp.entryLow, eH:tp.entryHigh, t1:tp.tp1, t2:tp.tp2, sl:tp.stop,
+        rr:Number.isFinite(tp.rewardRisk) ? tp.rewardRisk.toFixed(1) : '-',
+        reasons:reasons
+      };
+    }
     return {
       action:action, ac:ac, ab:ab, ag:ac, conf:Math.round(clamp(sig.confidence || 0,0,100)),
       slabel:(sig.confidence||0)>=80?'SANGAT KUAT':(sig.confidence||0)>=60?'KUAT':(sig.confidence||0)>=40?'SEDANG':'LEMAH',

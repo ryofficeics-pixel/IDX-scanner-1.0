@@ -18,6 +18,7 @@ const { completedDaily } = require('../lib/market/historyContext');
 const { updateScanState } = require('../lib/runtime/scanState');
 const foreignFlow = require('../lib/store/foreignFlowStore');
 const ipotFlow = require('../lib/providers/ipotFlow');
+const { researchConfluence, applyConfluence } = require('../lib/engine/researchConfluence');
 const tradingCalendar = require('../lib/market/holidays');
 
 const { setCors } = require('../lib/utils/http');
@@ -334,6 +335,19 @@ module.exports = async function handler(req, res) {
     const histories = { ...(historyBySymbol[symbol] || {}), ihsgDaily, now };
     const sig = generateSignal(stock, market, session, histories);
     if (ipotEntry?.bandar) sig.bandar = ipotEntry.bandar;
+    // Research confluence (engines/ from the Vestora study): trade plan + STRONG_BUY up/downgrade.
+    // RESEARCH_CONFLUENCE=off|annotate|gate (default gate). Never blocks the scan.
+    const confluenceMode = process.env.RESEARCH_CONFLUENCE || 'gate';
+    if (confluenceMode !== 'off' && histories.daily && histories.daily.length) {
+      try {
+        const fb = Number(stock.foreignBuy), fsell = Number(stock.foreignSell), tv = Number(sig.tradedValue);
+        const foreignNetShare = Number.isFinite(fb) && Number.isFinite(fsell) && tv > 0 && fb + fsell <= 2 * tv ? (fb - fsell) / tv : null;
+        const conf = researchConfluence(histories.daily, ihsgDaily, { price:stock.lastPrice, previousClose:stock.previousClose, date:marketDate, bandar:sig.bandar, foreignNetShare });
+        applyConfluence(sig, conf, confluenceMode);
+      } catch (error) {
+        diagnostics.warnings.push(`Research confluence failed for ${symbol}: ${error.message}`);
+      }
+    }
     signals.push(sig);
     pushRec(recs, sig);
     if (histories.daily && histories.daily.length) {
@@ -394,6 +408,8 @@ module.exports = async function handler(req, res) {
       bowWatchCount:recs.bowWatch.length,
       morningBoomCount:recs.buyOnWeakness.filter((b) => (b.morningBoom?.score ?? 0) >= 50).length,
       strongBuyCount:recs.strongBuy.length,
+      researchUpgradedCount:signals.filter((s) => s.researchAdjustment === 'upgraded').length,
+      researchDowngradedCount:signals.filter((s) => s.researchAdjustment === 'downgraded').length,
       buyCount:signals.filter((s) => s.action === 'BUY' || s.action === 'STRONG_BUY').length,
       holdCount:signals.filter((s) => s.action === 'HOLD' || s.action === 'WATCH').length,
       sellCount:signals.filter((s) => s.action === 'SELL' || s.action === 'AVOID').length,
