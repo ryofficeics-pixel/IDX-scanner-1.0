@@ -1904,7 +1904,7 @@ function renderDetail() {
     +'</div>'
     +'</div>';
 
-  var tabContent={signal:signalHTML, overview:overviewHTML, external:externalDetailHTML(s), score:scoreHTML, risk:riskHTML, chart:'<div id="lwc-chart-container" style="width:100%;height:280px;border-radius:14px;overflow:hidden;margin-bottom:10px;"></div><div id="lwc-chart-legend" style="font-size:10px;color:rgba(178,182,189,.7);text-align:center;margin-top:4px;">Memuat grafik intraday...</div>'};
+  var tabContent={signal:signalHTML, overview:overviewHTML, flow:orderFlowHTML(s.symbol), external:externalDetailHTML(s), score:scoreHTML, risk:riskHTML, chart:'<div id="lwc-chart-container" style="width:100%;height:280px;border-radius:14px;overflow:hidden;margin-bottom:10px;"></div><div id="lwc-chart-legend" style="font-size:10px;color:rgba(178,182,189,.7);text-align:center;margin-top:4px;">Memuat grafik intraday...</div>'};
 
   document.getElementById('page-detail').innerHTML=''
     +'<button onclick="showPage(\'scanner\')" style="background:rgba(255,255,255,.06);border:1px solid rgba(255,255,255,.10);border-radius:12px;padding:6px 14px;color:'+C.sec+';font-size:12px;cursor:pointer;margin-bottom:14px;">&lt; Kembali</button>'
@@ -1943,7 +1943,7 @@ function renderDetail() {
     +'<div class="price-dot" style="left:'+priceRange.toFixed(0)+'%;"></div>'
     +'</div></div></div>'
     +'<div style="display:flex;gap:5px;margin-bottom:12px;">'
-    +[['signal','Signal'],['overview','Data'],['external','External'],['score','Score'],['risk','Risk'],['chart','Chart']].map(function(t){
+    +[['signal','Signal'],['flow','Flow'],['overview','Data'],['external','External'],['score','Score'],['risk','Risk'],['chart','Chart']].map(function(t){
       return '<button onclick="setDetailTab(\''+t[0]+'\')" style="flex:1;background:'+(STATE.detailTab===t[0]?'rgba(123,66,188,.12)':'rgba(255,255,255,.04)')+';border:1px solid '+(STATE.detailTab===t[0]?'rgba(123,66,188,.5)':'rgba(255,255,255,.08)')+';border-radius:12px;padding:8px 4px;color:'+(STATE.detailTab===t[0]?C.cyan:'rgba(255,255,255,.65)')+';font-size:10px;font-weight:700;cursor:pointer;white-space:nowrap;">'+t[1]+'</button>';
     }).join('')+'</div>'
     +(tabContent[STATE.detailTab]||signalHTML);
@@ -1952,6 +1952,69 @@ function setDetailTab(t){
   STATE.detailTab=t;
   renderDetail();
   if (t==='chart') initLWChart();
+  if (t==='flow') loadOrderFlow(STATE.selectedSym);
+}
+
+// ----
+// ORDER FLOW (HAKA/HAKI) — Stockbit trade book + opening tape, read-only
+// ----
+var ORDER_FLOW = {};
+async function loadOrderFlow(sym, force) {
+  if (!sym || (!force && ORDER_FLOW[sym] && (ORDER_FLOW[sym].loading || Date.now() - ORDER_FLOW[sym].at < 60000))) return;
+  ORDER_FLOW[sym] = { loading:true, at:Date.now() };
+  try {
+    var r = await fetch('/api/orderflow?symbol=' + encodeURIComponent(sym), { headers:{ Accept:'application/json' }, signal:AbortSignal.timeout(20000) });
+    var j = sanitizeDeep(await r.json());
+    ORDER_FLOW[sym] = { at:Date.now(), data:j, error:r.ok ? null : (j && j.error) || ('HTTP ' + r.status) };
+  } catch (e) {
+    ORDER_FLOW[sym] = { at:Date.now(), error:String(e && e.message || e) };
+  }
+  if (STATE.selectedSym === sym && STATE.detailTab === 'flow') renderDetail();
+}
+function fmtRp(v) {
+  v = num(v); var a = Math.abs(v);
+  return (v < 0 ? '-' : '') + (a >= 1e9 ? (a/1e9).toFixed(2)+' M' : a >= 1e6 ? (a/1e6).toFixed(0)+' jt' : Math.round(a).toLocaleString('id-ID'));
+}
+function orderFlowHTML(sym) {
+  var st = ORDER_FLOW[sym];
+  var box = function(inner){ return '<div class="card" style="padding:14px;margin-bottom:12px;">'+inner+'</div>'; };
+  if (!st && STATE.detailTab === 'flow') setTimeout(function(){ loadOrderFlow(sym); }, 0);
+  if (!st || st.loading) return box('<div style="color:'+C.ter+';font-size:11px;">Memuat order flow '+escAttr(sym)+'...</div>');
+  if (st.error) return box('<div style="color:'+C.yellow+';font-size:11px;line-height:1.5;">Order flow tidak tersedia: '+escAttr(st.error)+'. Butuh sesi Stockbit di server (STOCKBIT_REFRESH_TOKEN).</div><button onclick="loadOrderFlow(\''+escAttr(sym)+'\',true)" style="margin-top:8px;color:'+C.cyan+';font-size:10px;">Coba lagi</button>');
+  var d = st.data || {}, b = d.tradeBook, o = d.opening;
+  var html = '';
+  if (b) {
+    var w = 300, rowH = 12, levels = b.levels.slice(0, 30), maxV = 1;
+    levels.forEach(function(l){ maxV = Math.max(maxV, num(l.hakaValue), num(l.hakiValue)); });
+    var h = levels.length * rowH + 4, mid = w / 2;
+    var bars = levels.map(function(l, i){
+      var y = i * rowH + 2, hw = num(l.hakaValue) / maxV * (mid - 34), kw = num(l.hakiValue) / maxV * (mid - 34);
+      var isPoc = l.price === b.poc;
+      return '<rect x="'+(mid - 30 - kw).toFixed(1)+'" y="'+y+'" width="'+kw.toFixed(1)+'" height="'+(rowH-3)+'" fill="'+C.pink+'" opacity=".75"/>'
+        + '<rect x="'+(mid + 30).toFixed(1)+'" y="'+y+'" width="'+hw.toFixed(1)+'" height="'+(rowH-3)+'" fill="'+C.green+'" opacity=".75"/>'
+        + '<text x="'+mid+'" y="'+(y+rowH-4)+'" text-anchor="middle" font-size="9" fill="'+(isPoc?C.yellow:'#cfd3da')+'" font-family="monospace">'+l.price+'</text>';
+    }).join('');
+    html += box('<div style="display:flex;justify-content:space-between;margin-bottom:8px;"><span style="font-size:11px;font-weight:900;letter-spacing:.06em;">HAKA vs HAKI per HARGA</span><span class="mono" style="font-size:10px;color:'+(b.netValue>=0?C.green:C.pink)+';">Net '+(b.netValue>=0?'+':'')+fmtRp(b.netValue)+'</span></div>'
+      + '<div style="display:flex;justify-content:space-between;font-size:9px;color:'+C.ter+';margin-bottom:4px;"><span style="color:'+C.pink+';">HAKI '+fmtRp(b.hakiValue)+'</span><span style="color:'+C.yellow+';">POC '+escAttr(b.poc)+'</span><span style="color:'+C.green+';">HAKA '+fmtRp(b.hakaValue)+'</span></div>'
+      + '<svg viewBox="0 0 '+w+' '+h+'" width="100%" role="img" aria-label="Volume HAKA HAKI per harga">'+bars+'</svg>'
+      + '<div style="font-size:9px;color:'+C.ter+';margin-top:6px;">VWAP HAKA '+(b.vwapHaka?num(b.vwapHaka).toFixed(1):'-')+' | VWAP HAKI '+(b.vwapHaki?num(b.vwapHaki).toFixed(1):'-')+(b.hakaPct!=null?' | HAKA '+num(b.hakaPct).toFixed(0)+'%':'')+'</div>');
+  }
+  if (o && o.count) {
+    var pw = 300, ph = 120, prices = o.prints.map(function(p){return num(p.price);}), lo = Math.min.apply(null, prices), hi = Math.max.apply(null, prices), maxP = 1;
+    o.prints.forEach(function(p){ maxP = Math.max(maxP, num(p.value)); });
+    var span = hi - lo || 1;
+    var dots = o.prints.map(function(p, i){
+      var x = 8 + i / Math.max(1, o.prints.length - 1) * (pw - 16), y = 10 + (hi - num(p.price)) / span * (ph - 20), r = 2 + Math.sqrt(num(p.value) / maxP) * 12;
+      var c = p.side === 'HAKA' ? C.green : C.pink;
+      return '<circle cx="'+x.toFixed(1)+'" cy="'+y.toFixed(1)+'" r="'+r.toFixed(1)+'" fill="'+c+'" fill-opacity="'+(p.side==='HAKA'?'.35':'0')+'" stroke="'+c+'" stroke-width="1"><title>'+escAttr(p.time)+' '+p.side+' '+p.price+' Rp'+fmtRp(p.value)+'</title></circle>';
+    }).join('');
+    html += box('<div style="display:flex;justify-content:space-between;margin-bottom:8px;"><span style="font-size:11px;font-weight:900;letter-spacing:.06em;">BUBBLE TAPE PEMBUKAAN</span><span class="mono" style="font-size:10px;color:'+(o.cvd>=0?C.green:C.pink)+';">CVD '+(o.cvd>=0?'+':'')+fmtRp(o.cvd)+'</span></div>'
+      + '<svg viewBox="0 0 '+pw+' '+ph+'" width="100%" role="img" aria-label="Transaksi pembukaan">'+dots+'</svg>'
+      + '<div style="font-size:9px;color:'+C.ter+';margin-top:4px;">'+o.count+' transaksi pertama | HAKA besar (&ge;100jt) '+fmtRp(o.bigHaka)+' | HAKI besar '+fmtRp(o.bigHaki)+'</div>');
+  }
+  if (!html) html = box('<div style="color:'+C.ter+';font-size:11px;">Belum ada data order flow (pasar tutup atau format sumber berubah). Status: '+escAttr(JSON.stringify(d.sources||{}))+'</div>');
+  html += '<div style="font-size:9px;color:'+C.ter+';line-height:1.5;margin-bottom:12px;">'+(d.caveats||[]).map(escAttr).join(' · ')+'</div>';
+  return html;
 }
 
 // ----

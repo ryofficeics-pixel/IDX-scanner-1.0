@@ -159,3 +159,18 @@ test('momentum leader STRONG BUY renders with stop and exit plan', async ({ page
   await expect(page.locator('body')).toContainText('ANTM');
   await expect(page.locator('body')).toContainText('Stop 3.010');
 });
+
+test('order flow tab renders HAKA/HAKI profile and opening bubbles', async ({ page }) => {
+  const base = sampleScan();
+  await page.route('**/api/scan**', (route) => route.fulfill({ contentType:'application/json', body:JSON.stringify(base) }));
+  await page.route('**/api/orderflow**', (route) => route.fulfill({ contentType:'application/json', body:JSON.stringify({
+    ok:true, symbol:'BBCA', tradeBook:{ levels:[{ price:1010, hakaValue:5e9, hakiValue:1e9, totalLot:60000 }, { price:1000, hakaValue:1e9, hakiValue:2e9, totalLot:30000 }],
+      hakaValue:6e9, hakiValue:3e9, netValue:3e9, hakaPct:66.7, vwapHaka:1008, vwapHaki:1003, poc:1010 },
+    opening:{ count:2, cvd:4.2e8, bigHaka:4.3e8, bigHaki:0, prints:[{ time:'09:00:01', side:'HAKA', price:1000, value:4.3e8 }, { time:'09:00:05', side:'HAKI', price:1000, value:1e7 }] },
+    sources:{}, caveats:['Belum teruji sebagai sinyal beli'] }) }));
+  await page.goto(local.url);
+  await page.evaluate(() => { STATE.selectedSym = 'BBCA'; STATE.detailTab = 'flow'; showPage('detail'); });
+  await expect(page.locator('body')).toContainText('HAKA vs HAKI per HARGA');
+  await expect(page.locator('body')).toContainText('BUBBLE TAPE PEMBUKAAN');
+  await expect(page.locator('body')).toContainText('POC 1010');
+});
