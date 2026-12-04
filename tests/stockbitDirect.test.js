@@ -126,9 +126,9 @@ test('Supabase KV adapter maps get/set(nx,px|ex)/del onto the stockbit_kv RPC', 
   assert.deepEqual(bodies.slice(2).map((b) => b[2].p_op), ['del', 'del']);
   assert.equal(configurationStatus({ STOCKBIT_REFRESH_TOKEN:'x', ...env }).configured, true);
   const svc = [];
-  const viaService = createSupabaseKv({ env:{ STOCKBIT_KV_URL:'https://x.supabase.co', SUPABASE_SERVICE_ROLE_KEY:'svc' },
+  const viaService = createSupabaseKv({ env:{ STOCKBIT_KV_URL:'https://x.supabase.co', SUPABASE_SERVICE_ROLE_KEY:'eyJsvc' },
     fetchFn:async (url, opts) => { svc.push(opts); return { ok:true, json:async () => null }; } });
   await viaService.get('stockbit:a');
-  assert.equal(svc[0].headers.Authorization, 'Bearer svc');
+  assert.equal(svc[0].headers.Authorization, 'Bearer eyJsvc');
   assert.equal(JSON.parse(svc[0].body).p_secret, null);
 });

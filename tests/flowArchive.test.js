@@ -101,3 +101,12 @@ test('backfillStep walks back from the cursor and stops on source failure', asyn
   const floor = await backfillStep({ maxDays:3, pauseMs:0, floor:'2026-11-27', deps:{ ...deps, readCursor:async () => '2026-11-27' } });
   assert.equal(floor.stopped, 'reached_floor');
 });
+
+test('sb_secret keys go only in apikey header (Bearer would 401)', async () => {
+  const { createSupabaseKv } = require('../lib/store/supabaseKv');
+  let seen;
+  const kv = createSupabaseKv({ env:{ STOCKBIT_KV_URL:'https://x.supabase.co', SUPABASE_SERVICE_ROLE_KEY:'sb_secret_abc' }, fetchFn:async (u, o) => { seen = o.headers; return { ok:true, json:async () => null }; } });
+  await kv.get('stockbit:a');
+  assert.equal(seen.apikey, 'sb_secret_abc');
+  assert.equal(seen.Authorization, undefined);
+});
