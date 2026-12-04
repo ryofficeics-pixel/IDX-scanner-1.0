@@ -22,7 +22,12 @@ module.exports = async function handler(req, res) {
   const hit = cache.get(key, 60 * 1000);
   if (hit && !hit.stale) return res.status(200).json(hit.value);
 
-  const get = (path, params) => stockbitDirect.getJson(path, params).then((v) => ({ ok:true, v }), (e) => ({ ok:false, error:e.code || 'STOCKBIT_SOURCE_FAILED' }));
+  const get = (path, params) => stockbitDirect.getJson(path, params).then((v) => ({ ok:true, v }), (e) => {
+    const msg = String(e?.message || '');
+    const error = e?.code || (/^STOCKBIT_[A-Z0-9_]+$/.test(msg) ? msg : e?.name === 'TimeoutError' ? 'STOCKBIT_TIMEOUT' : `STOCKBIT_SOURCE_FAILED:${msg.replace(/[^\w .:-]/g, '').slice(0, 60)}`);
+    console.warn(`orderflow ${path} failed: ${error}`);
+    return { ok:false, error };
+  });
   const [book, tape, chart] = await Promise.all([
     get('/order-trade/trade-book', { symbol, group_by:'1' }),
     get('/order-trade/running-trade', { symbols:symbol, order_by:'1', limit:'100', action_type:'RUNNING_TRADE_ACTION_TYPE_ALL' }),
