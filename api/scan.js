@@ -19,6 +19,12 @@ const { completedDaily } = require('../lib/market/historyContext');
 const { updateScanState } = require('../lib/runtime/scanState');
 const foreignFlow = require('../lib/store/foreignFlowStore');
 const ipotFlow = require('../lib/providers/ipotFlow');
+const historyRouter = require('../lib/providers/historyRouter');
+const tvChart = require('../lib/providers/tradingViewChartProvider');
+const stockbitGateway = require('../lib/providers/stockbitGatewayProvider');
+const stockbitDirect = require('../lib/providers/stockbitDirect');
+const { applyRealtimeQuote } = require('../lib/market/realtimeOverlay');
+const { researchConfluence, applyConfluence } = require('../lib/engine/researchConfluence');
 const tradingCalendar = require('../lib/market/holidays');
 
 const { setCors } = require('../lib/utils/http');
@@ -250,7 +256,7 @@ module.exports = async function handler(req, res) {
   let ipotFlows = new Map();
   if (!debug && ipotFlow.enabled()) {
     try {
-      const r = await bounded('IPOT_FLOW', 10000, () => ipotFlow.collectIpotFlow(candidates, idxFlow, now));
+      const r = await bounded('IPOT_FLOW', 12000, () => ipotFlow.collectIpotFlow(candidates, idxFlow, now, { budgetMs:9000 }));
       ipotFlows = r.flows;
       diagnostics.ipotFlowCount = r.flows.size;
       diagnostics.ipotFlowSession = r.date;
@@ -268,7 +274,13 @@ module.exports = async function handler(req, res) {
   } catch (_) {
     try {
       ihsgDaily = await bounded('YAHOO_IHSG_DAILY', 5000, () => yahoo.getDailyHistory('^JKSE', '1y', '1d'));
-    } catch (_2) { ihsgDaily = []; }
+      if (!ihsgDaily.length) throw new Error('EMPTY_IHSG_HISTORY');
+    } catch (_2) {
+      try {
+        const tv = await bounded('TV_IHSG_DAILY', 6000, () => tvChart.getBatchHistory(['^JKSE'], { timeframe:'1D', count:300, timeoutMs:5000 }));
+        ihsgDaily = tv.rows.get('^JKSE') || [];
+      } catch (_3) { ihsgDaily = []; }
+    }
   }
   ihsgDaily = completedDaily(ihsgDaily, now);
   const ihsgCloses = ihsgDaily.map((c) => Number(c.close)).filter(Number.isFinite);
@@ -277,19 +289,22 @@ module.exports = async function handler(req, res) {
     : null;
   const historyFailures = new Set();
   const historyStartedAt = Date.now();
-  await mapLimit(candidates, 16, async (q) => {
-    const [daily, intraday] = await Promise.allSettled([
-      bounded(`DAILY_${q.symbol}`, 12000, () => yahoo.getDailyHistory(q.symbol, '1y', '1d')),
-      bounded(`INTRADAY_${q.symbol}`, 8000, () => yahoo.getIntradayHistory(q.symbol, '1mo', '5m')),
-    ]);
-    // Preserve partial result mode: history failures mark diagnostics but never abort the scan.
-    if (daily.status !== 'fulfilled' || intraday.status !== 'fulfilled') historyFailures.add(q.symbol);
+  const routed = await historyRouter.getBatchHistory(candidates.map((q) => q.symbol), { now, bounded });
+  for (const q of candidates) {
+    const row = routed.bySymbol[q.symbol];
     historyBySymbol[q.symbol] = {
-      daily:daily.status === 'fulfilled' ? completedDaily(daily.value, now) : [],
-      intraday:intraday.status === 'fulfilled' ? intraday.value : [],
+      daily:completedDaily(row.daily, now),
+      intraday:row.intraday,
+      dailySource:row.dailySource,
+      intradaySource:row.intradaySource,
     };
     historyBySymbol[q.symbol].avgVolume20 = avgDailyVolume(historyBySymbol[q.symbol].daily, now);
-  });
+  }
+  // Preserve partial result mode: history failures mark diagnostics but never abort the scan.
+  for (const symbol of routed.diagnostics.failed) historyFailures.add(symbol);
+  diagnostics.historyDailySources = routed.diagnostics.dailySources;
+  diagnostics.historyIntradaySources = routed.diagnostics.intradaySources;
+  if (routed.diagnostics.fallbackErrors.length) diagnostics.historyFallbackErrors = routed.diagnostics.fallbackErrors;
   diagnostics.historyFetchLatencyMs = Date.now() - historyStartedAt;
   diagnostics.providerBudgetExhausted = Date.now() >= providerDeadline;
   if (historyFailures.size) {
@@ -298,8 +313,26 @@ module.exports = async function handler(req, res) {
   }
 
   const signalStartedAt = Date.now();
+  // Real-time overlay (optional Stockbit gateway): free feeds lag ~10 min, so candidates get the
+  // live last price during continuous trading. Failure keeps the delayed quote.
+  let realtimeQuotes = {};
+  // Serverless session in Redis (STOCKBIT_REFRESH_TOKEN) is preferred; the self-hosted gateway is the alternative.
+  const realtimeSource = stockbitDirect.configurationStatus().configured ? 'stockbit-direct'
+    : stockbitGateway.configurationStatus().configured ? 'stockbit-gateway' : null;
+  if (!debug && realtimeSource && ['MORNING', 'AFTERNOON', 'PRE_CLOSE'].includes(session.status)) {
+    const rtSymbols = candidates.slice().sort((a, b) => (Number(b.volume) * Number(b.lastPrice) || 0) - (Number(a.volume) * Number(a.lastPrice) || 0)).slice(0, 60).map((q) => q.symbol);
+    const fetchRealtime = realtimeSource === 'stockbit-direct'
+      ? () => stockbitDirect.getRealtimeQuotes(rtSymbols)
+      : () => stockbitGateway.getRealtimeQuotes(rtSymbols, { timeoutMs:7500 });
+    const rt = await bounded('STOCKBIT_REALTIME', 9000, fetchRealtime).catch((error) => ({ quotes:{}, errors:[error.message] }));
+    diagnostics.realtimeSource = realtimeSource;
+    realtimeQuotes = rt.quotes || {};
+    diagnostics.realtimeQuoteCount = Object.keys(realtimeQuotes).length;
+    if (rt.errors?.length) diagnostics.realtimeQuoteErrors = rt.errors.slice(0, 5);
+  }
   for (const symbol of symbols) {
-    const q = provider.quotes?.[symbol] || { symbol, yahooSymbol:`${symbol}.JK`, lastPrice:null, previousClose:null, timestamp:generatedAt, source:'none' };
+    const baseQuote = provider.quotes?.[symbol];
+    const q = (baseQuote && realtimeQuotes[symbol] ? applyRealtimeQuote(baseQuote, realtimeQuotes[symbol], now) : baseQuote) || { symbol, yahooSymbol:`${symbol}.JK`, lastPrice:null, previousClose:null, timestamp:generatedAt, source:'none' };
     if (corruptOneSymbol && symbol === symbols[0]) {
       q.lastPrice = -1;
       q.previousClose = 0;
@@ -335,6 +368,19 @@ module.exports = async function handler(req, res) {
     const histories = { ...(historyBySymbol[symbol] || {}), ihsgDaily, now };
     const sig = generateSignal(stock, market, session, histories);
     if (ipotEntry?.bandar) sig.bandar = ipotEntry.bandar;
+    // Research confluence (engines/ from the Vestora study): trade plan + STRONG_BUY up/downgrade.
+    // RESEARCH_CONFLUENCE=off|annotate|gate (default gate). Never blocks the scan.
+    const confluenceMode = process.env.RESEARCH_CONFLUENCE || 'gate';
+    if (confluenceMode !== 'off' && histories.daily && histories.daily.length) {
+      try {
+        const fb = Number(stock.foreignBuy), fsell = Number(stock.foreignSell), tv = Number(sig.tradedValue);
+        const foreignNetShare = Number.isFinite(fb) && Number.isFinite(fsell) && tv > 0 && fb + fsell <= 2 * tv ? (fb - fsell) / tv : null;
+        const conf = researchConfluence(histories.daily, ihsgDaily, { price:stock.lastPrice, previousClose:stock.previousClose, date:marketDate, bandar:sig.bandar, foreignNetShare });
+        applyConfluence(sig, conf, confluenceMode);
+      } catch (error) {
+        diagnostics.warnings.push(`Research confluence failed for ${symbol}: ${error.message}`);
+      }
+    }
     signals.push(sig);
     pushRec(recs, sig);
     if (histories.daily && histories.daily.length) {
@@ -399,6 +445,8 @@ module.exports = async function handler(req, res) {
       morningBoomCount:recs.buyOnWeakness.filter((b) => (b.morningBoom?.score ?? 0) >= 50).length,
       strongBuyCount:recs.strongBuy.length,
       momentumLeaderCount:recs.momentumLeader.length,
+      researchUpgradedCount:signals.filter((s) => s.researchAdjustment === 'upgraded').length,
+      researchDowngradedCount:signals.filter((s) => s.researchAdjustment === 'downgraded').length,
       buyCount:signals.filter((s) => s.action === 'BUY' || s.action === 'STRONG_BUY').length,
       holdCount:signals.filter((s) => s.action === 'HOLD' || s.action === 'WATCH').length,
       sellCount:signals.filter((s) => s.action === 'SELL' || s.action === 'AVOID').length,

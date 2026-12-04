@@ -1,5 +1,7 @@
 'use strict';
 
+process.env.TV_CHART_DISABLED = '1'; // keep tests off the live TradingView socket
+
 const test = require('node:test');
 const assert = require('node:assert/strict');
 const fs = require('node:fs');
@@ -130,4 +132,16 @@ test('collectIpotFlow reports why flow is missing', async () => {
   const r = await collectIpotFlow(quotes, new Map(), new Date('2026-12-02T10:00:00Z'), { getSessionFlow, concurrency: 1 });
   assert.equal(r.flows.size, 0);
   assert.deepEqual(r.errors, ['AAAA:NO_TRADES_PUBLISHED', 'BBBB:FOREIGN_PAGE_EMPTY', 'CCCC:IPOT_HTTP_403']);
+});
+
+test('collectIpotFlow keeps flows already collected when a later request hangs past the budget', async () => {
+  const quotes = [{ symbol:'FAST', volume:2, lastPrice:1 }, { symbol:'HANG', volume:1, lastPrice:1 }];
+  const flow = { tradeDate:'2026-12-24', foreignBuy:1, foreignSell:0, netBuy:1, rounded:false };
+  const getSessionFlow = (symbol) => (symbol === 'HANG' ? new Promise(() => {})
+    : Promise.resolve({ flow, summary:{ buyers:[], sellers:[] }, foreign:null }));
+  const started = Date.now();
+  const r = await collectIpotFlow(quotes, new Map(), new Date('2026-12-28T10:00:00Z'), { concurrency:1, budgetMs:800, getSessionFlow });
+  assert.ok(Date.now() - started < 2000);
+  assert.ok(r.flows.has('FAST'));
+  assert.ok(r.errors.some((e) => e.startsWith('HANG:IPOT_REQUEST_TIMEOUT')));
 });

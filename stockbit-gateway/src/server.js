@@ -4,10 +4,12 @@ process.env.STOCKBIT_TRADING = 'off';
 process.env.STOCKBIT_NO_BROWSER = '1';
 process.env.STOCKBIT_TOOLS = 'core';
 
-const [{ createGatewayServer }, { loadConfig }, { createEnrichmentService }, core] = await Promise.all([
+const [{ createGatewayServer }, { loadConfig }, { createEnrichmentService }, { createBarsService }, { createQuotesService }, core] = await Promise.all([
   import('./app.js'),
   import('./config.js'),
   import('./enrichment.js'),
+  import('./bars.js'),
+  import('./quotes.js'),
   import('stockbit-mcp/core'),
 ]);
 
@@ -18,9 +20,11 @@ const enrich = createEnrichmentService({
   getOrderbook:core.getOrderbook,
   getKeystats:core.getKeystats,
 }, config);
-const server = createGatewayServer({ config, enrich });
+const bars = createBarsService({ getBars:core.getBars });
+const quotes = createQuotesService({ getQuote:core.getQuote });
+const server = createGatewayServer({ config, enrich, bars, quotes });
 
-server.requestTimeout = 30_000;
+server.requestTimeout = 120_000;
 server.headersTimeout = 10_000;
 server.keepAliveTimeout = 5_000;
 

@@ -12,5 +12,5 @@ function check(directory) {
     else if (entry.name.endsWith('.js')) { execFileSync(process.execPath, ['--check', filename], { stdio:'pipe' }); count += 1; }
   }
 }
-for (const directory of ['api', 'lib', 'scripts', 'tests', 'stockbit-gateway/src', 'stockbit-gateway/test']) check(directory);
+for (const directory of ['api', 'lib', 'engines', 'scripts', 'tests', 'stockbit-gateway/src', 'stockbit-gateway/test']) check(directory);
 console.log(`Syntax OK: ${count} JavaScript files`);

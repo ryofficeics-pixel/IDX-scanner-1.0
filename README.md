@@ -67,6 +67,10 @@ Known behavior:
 - No fake prices, fake scores, random recommendations, or hardcoded recommendation output are used.
 - Fetch timestamps are not exchange timestamps. Fetch-only quotes need completed market candles for actionable signals; otherwise freshness gates block buys. New BOW patterns stay on watch until intraday recovery is observed.
 
+## Research confluence (STRONG BUY filter)
+
+Each scan signal with daily history gets `research` (grade A/B/C, score, confirmations, vetoes) and a tick-correct `tradePlan` (entry area, stop below support, TP1 at resistance, TP2 = 3R, break-even after fees, ARA/ARB). With `RESEARCH_CONFLUENCE=gate` (default) a STRONG_BUY with a validated veto is downgraded to BUY, and a BUY with grade A, R:R ≥ 2 and strong data quality/confidence is upgraded to STRONG_BUY. `annotate` only attaches data; `off` disables it. Evidence and limits: [CONFLUENCE_VALIDATION.md](VESTORA-ENGINE-RESEARCH/verification/CONFLUENCE_VALIDATION.md). Re-validate with `node scripts/validateConfluence.js`.
+
 ## Early-detection research
 
 The backend separates setup, trigger, confirmation, entry efficiency, and risk. It exposes optional lifecycle metadata while retaining the existing recommendation collections. History enrichment is capped at 72 candidates per scan request (60 for evening scans), selected from quiet setups, liquidity, relative volume, and optional prior candidate state. Redis is optional; it does not run a background scanner.

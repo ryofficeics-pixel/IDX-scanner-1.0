@@ -8,19 +8,21 @@
   "scripts": {
     "check": "node scripts/check.js",
     "test": "npm run check && npm run test:api && npm run test:gateway",
-    "test:api": "node --test tests/api.test.js tests/enrich.test.js tests/frontend.test.js tests/signal.test.js tests/momentumLeader.test.js tests/flowArchive.test.js tests/earlyDetection.test.js tests/discoveryApi.test.js tests/security.test.js tests/integration.test.js",
+    "test:api": "node --test tests/api.test.js tests/enrich.test.js tests/frontend.test.js tests/signal.test.js tests/momentumLeader.test.js tests/flowArchive.test.js tests/earlyDetection.test.js tests/discoveryApi.test.js tests/security.test.js tests/integration.test.js tests/researchConfluence.test.js tests/historyRouter.test.js tests/stockbitDirect.test.js",
     "backtest:capture": "node scripts/captureReplayData.js",
     "backtest:development": "node scripts/intradayBacktest.js .replay-cache/replay-data.json development",
     "backtest:test": "node scripts/intradayBacktest.js .replay-cache/replay-data.json test",
     "test:e2e": "playwright test",
     "test:gateway": "npm --prefix stockbit-gateway test",
-    "test:stress": "node tests/stress.js"
+    "test:stress": "node tests/stress.js",
+    "test:engines": "node --test engines/test/*.test.js"
   },
   "devDependencies": {
     "@playwright/test": "^1.60.0"
   },
   "dependencies": {
     "@upstash/redis": "^1.38.0",
-    "technicalindicators": "^3.1.0"
+    "technicalindicators": "^3.1.0",
+    "ws": "^8.23.1"
   }
 }
