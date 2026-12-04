@@ -36,7 +36,7 @@ function stockbitServer({ refreshStatus = 200, quoteStatus = [200] } = {}) {
 test('configuration requires the seed token and Redis', () => {
   assert.equal(configurationStatus({}).status, 'disabled');
   assert.equal(configurationStatus({ STOCKBIT_REFRESH_TOKEN:'x' }).status, 'redis_missing');
-  assert.equal(configurationStatus({ STOCKBIT_REFRESH_TOKEN:'x', UPSTASH_REDIS_REST_URL:'u', UPSTASH_REDIS_REST_TOKEN:'t' }).configured, true);
+  assert.equal(configurationStatus({ STOCKBIT_REFRESH_TOKEN:'x', UPSTASH_REDIS_REST_URL:'https://u.upstash.io', UPSTASH_REDIS_REST_TOKEN:'t' }).configured, true);
 });
 
 test('parseRefresh reads nested token_data and falls back to JWT exp', () => {
@@ -100,4 +100,12 @@ test('a rejected access token forces one refresh and retries', async () => {
   assert.equal(r.quotes.BBCA.price, 6075);
   assert.equal(calls.filter(([u]) => u.endsWith('/login/refresh')).length, 2);
   assert.equal(redis.data.get(KEY.refresh), 'refresh-2');
+});
+
+test('redisEnv accepts Vercel KV names and ignores a rediss:// REDIS_URL', () => {
+  const { redisEnv } = require('../lib/config/redisEnv');
+  assert.deepEqual(redisEnv({ KV_REST_API_URL:'https://x.upstash.io', KV_REST_API_TOKEN:'t', REDIS_URL:'rediss://default:p@x.upstash.io:6379' }),
+    { url:'https://x.upstash.io', token:'t', configured:true });
+  assert.equal(redisEnv({ REDIS_URL:'rediss://x:6379', REDIS_TOKEN:'t' }).configured, false);
+  assert.equal(configurationStatus({ STOCKBIT_REFRESH_TOKEN:'x', KV_REST_API_URL:'https://x.upstash.io', KV_REST_API_TOKEN:'t' }).configured, true);
 });

@@ -4,6 +4,7 @@ const { sessionContext } = require('../lib/market/idxSession');
 const { getScanState } = require('../lib/runtime/scanState');
 const stockbitGateway = require('../lib/providers/stockbitGatewayProvider');
 const stockbitDirect = require('../lib/providers/stockbitDirect');
+const { redisEnv } = require('../lib/config/redisEnv');
 
 module.exports = function handler(req, res) {
   res.setHeader('Access-Control-Allow-Origin', '*');
@@ -43,6 +44,6 @@ module.exports = function handler(req, res) {
       status: state.lastCacheStatus,
     },
     supabaseConfigured: Boolean(process.env.SUPABASE_URL && process.env.SUPABASE_SERVICE_ROLE_KEY),
-    redisConfigured: Boolean((process.env.UPSTASH_REDIS_REST_URL || process.env.REDIS_URL) && (process.env.UPSTASH_REDIS_REST_TOKEN || process.env.REDIS_TOKEN)),
+    redisConfigured: redisEnv().configured,
   });
 };

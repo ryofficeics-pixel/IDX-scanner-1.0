@@ -205,7 +205,7 @@ test('foreign-flow accumulation excludes future and expired data and normalizes 
   ];
   class Redis { async get() { return rows; } async set() { writes += 1; } }
   const context = { module:{ exports:{} }, process:{ env:{ REDIS_URL:'https://unit.invalid', REDIS_TOKEN:'unit-test' } },
-    require:(name) => name === '@upstash/redis' ? { Redis } : require('../lib/market/historyContext') };
+    require:(name) => name === '@upstash/redis' ? { Redis } : name === '../config/redisEnv' ? require('../lib/config/redisEnv') : require('../lib/market/historyContext') };
   vm.runInNewContext(fs.readFileSync(require.resolve('../lib/store/foreignFlowStore'), 'utf8'), context);
   const flow = context.module.exports;
   const result = await flow.getCumulative3d('TEST', new Date('2026-06-11T10:00:00Z'));
