@@ -109,3 +109,26 @@ test('redisEnv accepts Vercel KV names and ignores a rediss:// REDIS_URL', () =>
   assert.equal(redisEnv({ REDIS_URL:'rediss://x:6379', REDIS_TOKEN:'t' }).configured, false);
   assert.equal(configurationStatus({ STOCKBIT_REFRESH_TOKEN:'x', KV_REST_API_URL:'https://x.upstash.io', KV_REST_API_TOKEN:'t' }).configured, true);
 });
+
+test('Supabase KV adapter maps get/set(nx,px|ex)/del onto the stockbit_kv RPC', async () => {
+  const { createSupabaseKv, supabaseKvEnv } = require('../lib/store/supabaseKv');
+  assert.equal(supabaseKvEnv({ STOCKBIT_KV_URL:'https://x.supabase.co', STOCKBIT_KV_KEY:'k', STOCKBIT_KV_SECRET:'short' }).configured, false);
+  const bodies = [];
+  const env = { STOCKBIT_KV_URL:'https://x.supabase.co/', STOCKBIT_KV_KEY:'pub', STOCKBIT_KV_SECRET:'s'.repeat(64) };
+  const kv = createSupabaseKv({ env, fetchFn:async (url, opts) => { bodies.push([url, opts.headers.apikey, JSON.parse(opts.body)]); return { ok:true, json:async () => 'OK' }; } });
+  await kv.set('stockbit:a', 'v', { nx:true, px:1500 });
+  await kv.set('stockbit:b', 'v', { ex:30 });
+  await kv.del('stockbit:a', 'stockbit:b');
+  assert.equal(bodies[0][0], 'https://x.supabase.co/rest/v1/rpc/stockbit_kv');
+  assert.equal(bodies[0][1], 'pub');
+  assert.deepEqual(bodies[0][2], { p_secret:'s'.repeat(64), p_op:'set', p_key:'stockbit:a', p_value:'v', p_nx:true, p_ttl_ms:1500 });
+  assert.equal(bodies[1][2].p_ttl_ms, 30000);
+  assert.deepEqual(bodies.slice(2).map((b) => b[2].p_op), ['del', 'del']);
+  assert.equal(configurationStatus({ STOCKBIT_REFRESH_TOKEN:'x', ...env }).configured, true);
+  const svc = [];
+  const viaService = createSupabaseKv({ env:{ STOCKBIT_KV_URL:'https://x.supabase.co', SUPABASE_SERVICE_ROLE_KEY:'svc' },
+    fetchFn:async (url, opts) => { svc.push(opts); return { ok:true, json:async () => null }; } });
+  await viaService.get('stockbit:a');
+  assert.equal(svc[0].headers.Authorization, 'Bearer svc');
+  assert.equal(JSON.parse(svc[0].body).p_secret, null);
+});

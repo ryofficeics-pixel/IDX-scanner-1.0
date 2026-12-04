@@ -5,6 +5,7 @@ const { getScanState } = require('../lib/runtime/scanState');
 const stockbitGateway = require('../lib/providers/stockbitGatewayProvider');
 const stockbitDirect = require('../lib/providers/stockbitDirect');
 const { redisEnv } = require('../lib/config/redisEnv');
+const { supabaseKvEnv } = require('../lib/store/supabaseKv');
 
 module.exports = function handler(req, res) {
   res.setHeader('Access-Control-Allow-Origin', '*');
@@ -45,5 +46,6 @@ module.exports = function handler(req, res) {
     },
     supabaseConfigured: Boolean(process.env.SUPABASE_URL && process.env.SUPABASE_SERVICE_ROLE_KEY),
     redisConfigured: redisEnv().configured,
+    stockbitKvConfigured: supabaseKvEnv().configured,
   });
 };
