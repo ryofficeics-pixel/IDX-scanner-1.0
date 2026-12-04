@@ -3,6 +3,7 @@ import { createServer } from 'node:http';
 import { tokenMatches } from './auth.js';
 
 const MAX_SYMBOLS = 20;
+const MAX_QUOTE_SYMBOLS = 60;
 const MAX_BODY_BYTES = 16 * 1024;
 const SYMBOL_PATTERN = /^[A-Z0-9]{1,12}$/;
 
@@ -44,11 +45,11 @@ async function readJson(req) {
   }
 }
 
-function symbolsFrom(body) {
+function symbolsFrom(body, maxSymbols = MAX_SYMBOLS) {
   if (!Array.isArray(body?.symbols)) return { error:'SYMBOLS_REQUIRED' };
   const symbols = Array.from(new Set(body.symbols.map((value) => String(value).trim().toUpperCase().replace(/\.JK$/, '')).filter(Boolean)));
   if (!symbols.length) return { error:'SYMBOLS_REQUIRED' };
-  if (symbols.length > MAX_SYMBOLS) return { error:'TOO_MANY_SYMBOLS', maxSymbols:MAX_SYMBOLS };
+  if (symbols.length > maxSymbols) return { error:'TOO_MANY_SYMBOLS', maxSymbols };
   const invalidSymbols = symbols.filter((symbol) => !SYMBOL_PATTERN.test(symbol));
   if (invalidSymbols.length) return { error:'INVALID_SYMBOLS', invalidSymbols };
   return { symbols };
@@ -77,9 +78,11 @@ function serialize(run) {
   };
 }
 
-export function createGatewayServer({ config, enrich, logger = console }) {
+export function createGatewayServer({ config, enrich, bars = null, quotes = null, logger = console }) {
   const allowRequest = createRateLimiter(config.rateLimitPerMinute);
   const serializedEnrich = serialize(enrich);
+  const serializedBars = bars ? serialize(bars) : null;
+  const serializedQuotes = quotes ? serialize(quotes) : null;
   return createServer(async (req, res) => {
     const requestId = randomUUID();
     const url = new URL(req.url || '/', 'http://gateway.local');
@@ -94,6 +97,62 @@ export function createGatewayServer({ config, enrich, logger = console }) {
         stockbitSessionCheck:'not_run',
         serverTime:new Date().toISOString(),
       }, requestId);
+    }
+
+    if (url.pathname === '/v1/quotes' && serializedQuotes) {
+      if (req.method !== 'POST') return sendJson(res, 405, { ok:false, error:'METHOD_NOT_ALLOWED' }, requestId);
+      if (!tokenMatches(req.headers.authorization, config.token)) return sendJson(res, 401, { ok:false, error:'UNAUTHORIZED' }, requestId);
+      if (!allowRequest()) {
+        res.setHeader('Retry-After', '60');
+        return sendJson(res, 429, { ok:false, error:'RATE_LIMITED' }, requestId);
+      }
+      try {
+        const body = await readJson(req);
+        const parsed = symbolsFrom(body, MAX_QUOTE_SYMBOLS);
+        if (parsed.error) return sendJson(res, 400, { ok:false, ...parsed }, requestId);
+        const result = await serializedQuotes(parsed.symbols);
+        if (!Object.keys(result.quotes).length && result.errors.length) {
+          return sendJson(res, 502, { ok:false, error:'STOCKBIT_UPSTREAM_UNAVAILABLE', errors:result.errors }, requestId);
+        }
+        return sendJson(res, 200, {
+          ok:true, generatedAt:new Date().toISOString(), requestedSymbols:parsed.symbols,
+          quotes:result.quotes, errors:result.errors,
+          meta:{ source:'stockbit-mcp/core', sourceVersion:'1.3.0', readOnly:true, feed:'realtime' },
+        }, requestId);
+      } catch (error) {
+        const status = Number(error?.status) || 500;
+        const publicCode = status === 415 ? 'CONTENT_TYPE_REQUIRED' : status === 413 ? 'BODY_TOO_LARGE' : status === 400 ? 'INVALID_JSON' : 'INTERNAL_ERROR';
+        if (status >= 500) logger.error?.({ event:'stockbit_gateway_quotes_failed', requestId, error:publicCode });
+        return sendJson(res, status, { ok:false, error:publicCode }, requestId);
+      }
+    }
+
+    if (url.pathname === '/v1/bars' && serializedBars) {
+      if (req.method !== 'POST') return sendJson(res, 405, { ok:false, error:'METHOD_NOT_ALLOWED' }, requestId);
+      if (!tokenMatches(req.headers.authorization, config.token)) return sendJson(res, 401, { ok:false, error:'UNAUTHORIZED' }, requestId);
+      if (!allowRequest()) {
+        res.setHeader('Retry-After', '60');
+        return sendJson(res, 429, { ok:false, error:'RATE_LIMITED' }, requestId);
+      }
+      try {
+        const body = await readJson(req);
+        const parsed = symbolsFrom(body);
+        if (parsed.error) return sendJson(res, 400, { ok:false, ...parsed }, requestId);
+        const result = await serializedBars(parsed.symbols, body.bars);
+        if (!Object.keys(result.bars).length && result.errors.length) {
+          return sendJson(res, 502, { ok:false, error:'STOCKBIT_UPSTREAM_UNAVAILABLE', errors:result.errors }, requestId);
+        }
+        return sendJson(res, 200, {
+          ok:true, generatedAt:new Date().toISOString(), requestedSymbols:parsed.symbols,
+          bars:result.bars, errors:result.errors,
+          meta:{ source:'stockbit-mcp/core', sourceVersion:'1.3.0', readOnly:true, interval:'1d', barsRequested:result.barsRequested },
+        }, requestId);
+      } catch (error) {
+        const status = Number(error?.status) || 500;
+        const publicCode = status === 415 ? 'CONTENT_TYPE_REQUIRED' : status === 413 ? 'BODY_TOO_LARGE' : status === 400 ? 'INVALID_JSON' : 'INTERNAL_ERROR';
+        if (status >= 500) logger.error?.({ event:'stockbit_gateway_bars_failed', requestId, error:publicCode });
+        return sendJson(res, status, { ok:false, error:publicCode }, requestId);
+      }
     }
 
     if (url.pathname !== '/v1/enrich') return sendJson(res, 404, { ok:false, error:'NOT_FOUND' }, requestId);
@@ -141,4 +200,4 @@ export function createGatewayServer({ config, enrich, logger = console }) {
   });
 }
 
-export const internals = { readJson, symbolsFrom, createRateLimiter, serialize, MAX_SYMBOLS, MAX_BODY_BYTES };
+export const internals = { readJson, symbolsFrom, createRateLimiter, serialize, MAX_SYMBOLS, MAX_QUOTE_SYMBOLS, MAX_BODY_BYTES };

@@ -1,5 +1,7 @@
 'use strict';
 
+process.env.TV_CHART_DISABLED = '1'; // keep tests off the live TradingView socket
+
 const test = require('node:test');
 const assert = require('node:assert/strict');
 const enrich = require('../api/enrich');

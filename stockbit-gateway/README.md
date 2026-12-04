@@ -102,6 +102,16 @@ STOCKBIT_GATEWAY_TIMEOUT_MS=9000
 
 Redeploy IDX Scanner after changing environment variables. On each application open, the normal scan runs first and then requests optional enrichment for the relevant candidates. A Stockbit failure never blocks the core scanner or changes its score.
 
+## Endpoints used by the scanner
+
+All `POST`, bearer-authenticated, JSON `{"symbols":[...]}`. The scanner derives these from `STOCKBIT_GATEWAY_URL` by replacing `/v1/enrich`.
+
+| Path | Limit | Purpose |
+|---|---|---|
+| `/v1/enrich` | 20 symbols | broker summary, orderbook, key stats (existing) |
+| `/v1/quotes` | 60 symbols | **real-time** last price + best bid/offer. The scanner overlays it on candidates during continuous trading, because the free feeds (Yahoo, TradingView) lag IDX by ~10 min |
+| `/v1/bars` | 20 symbols, `bars` 30-300 | daily OHLCV + net foreign. Last-resort daily history when Yahoo and TradingView both fail. Stockbit pages 12 rows per request, so a cold pull is slow; the upstream cache makes repeats fast |
+
 ## Operations
 
 ```bash

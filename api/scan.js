@@ -18,6 +18,10 @@ const { completedDaily } = require('../lib/market/historyContext');
 const { updateScanState } = require('../lib/runtime/scanState');
 const foreignFlow = require('../lib/store/foreignFlowStore');
 const ipotFlow = require('../lib/providers/ipotFlow');
+const historyRouter = require('../lib/providers/historyRouter');
+const tvChart = require('../lib/providers/tradingViewChartProvider');
+const stockbitGateway = require('../lib/providers/stockbitGatewayProvider');
+const { applyRealtimeQuote } = require('../lib/market/realtimeOverlay');
 const { researchConfluence, applyConfluence } = require('../lib/engine/researchConfluence');
 const tradingCalendar = require('../lib/market/holidays');
 
@@ -250,7 +254,7 @@ module.exports = async function handler(req, res) {
   let ipotFlows = new Map();
   if (!debug && ipotFlow.enabled()) {
     try {
-      const r = await bounded('IPOT_FLOW', 10000, () => ipotFlow.collectIpotFlow(candidates, idxFlow, now));
+      const r = await bounded('IPOT_FLOW', 12000, () => ipotFlow.collectIpotFlow(candidates, idxFlow, now, { budgetMs:9000 }));
       ipotFlows = r.flows;
       diagnostics.ipotFlowCount = r.flows.size;
       diagnostics.ipotFlowSession = r.date;
@@ -268,7 +272,13 @@ module.exports = async function handler(req, res) {
   } catch (_) {
     try {
       ihsgDaily = await bounded('YAHOO_IHSG_DAILY', 5000, () => yahoo.getDailyHistory('^JKSE', '1y', '1d'));
-    } catch (_2) { ihsgDaily = []; }
+      if (!ihsgDaily.length) throw new Error('EMPTY_IHSG_HISTORY');
+    } catch (_2) {
+      try {
+        const tv = await bounded('TV_IHSG_DAILY', 6000, () => tvChart.getBatchHistory(['^JKSE'], { timeframe:'1D', count:300, timeoutMs:5000 }));
+        ihsgDaily = tv.rows.get('^JKSE') || [];
+      } catch (_3) { ihsgDaily = []; }
+    }
   }
   ihsgDaily = completedDaily(ihsgDaily, now);
   const ihsgCloses = ihsgDaily.map((c) => Number(c.close)).filter(Number.isFinite);
@@ -277,19 +287,22 @@ module.exports = async function handler(req, res) {
     : null;
   const historyFailures = new Set();
   const historyStartedAt = Date.now();
-  await mapLimit(candidates, 16, async (q) => {
-    const [daily, intraday] = await Promise.allSettled([
-      bounded(`DAILY_${q.symbol}`, 12000, () => yahoo.getDailyHistory(q.symbol, '1y', '1d')),
-      bounded(`INTRADAY_${q.symbol}`, 8000, () => yahoo.getIntradayHistory(q.symbol, '1mo', '5m')),
-    ]);
-    // Preserve partial result mode: history failures mark diagnostics but never abort the scan.
-    if (daily.status !== 'fulfilled' || intraday.status !== 'fulfilled') historyFailures.add(q.symbol);
+  const routed = await historyRouter.getBatchHistory(candidates.map((q) => q.symbol), { now, bounded });
+  for (const q of candidates) {
+    const row = routed.bySymbol[q.symbol];
     historyBySymbol[q.symbol] = {
-      daily:daily.status === 'fulfilled' ? completedDaily(daily.value, now) : [],
-      intraday:intraday.status === 'fulfilled' ? intraday.value : [],
+      daily:completedDaily(row.daily, now),
+      intraday:row.intraday,
+      dailySource:row.dailySource,
+      intradaySource:row.intradaySource,
     };
     historyBySymbol[q.symbol].avgVolume20 = avgDailyVolume(historyBySymbol[q.symbol].daily, now);
-  });
+  }
+  // Preserve partial result mode: history failures mark diagnostics but never abort the scan.
+  for (const symbol of routed.diagnostics.failed) historyFailures.add(symbol);
+  diagnostics.historyDailySources = routed.diagnostics.dailySources;
+  diagnostics.historyIntradaySources = routed.diagnostics.intradaySources;
+  if (routed.diagnostics.fallbackErrors.length) diagnostics.historyFallbackErrors = routed.diagnostics.fallbackErrors;
   diagnostics.historyFetchLatencyMs = Date.now() - historyStartedAt;
   diagnostics.providerBudgetExhausted = Date.now() >= providerDeadline;
   if (historyFailures.size) {
@@ -298,8 +311,19 @@ module.exports = async function handler(req, res) {
   }
 
   const signalStartedAt = Date.now();
+  // Real-time overlay (optional Stockbit gateway): free feeds lag ~10 min, so candidates get the
+  // live last price during continuous trading. Failure keeps the delayed quote.
+  let realtimeQuotes = {};
+  if (!debug && stockbitGateway.configurationStatus().configured && ['MORNING', 'AFTERNOON', 'PRE_CLOSE'].includes(session.status)) {
+    const rtSymbols = candidates.slice().sort((a, b) => (Number(b.volume) * Number(b.lastPrice) || 0) - (Number(a.volume) * Number(a.lastPrice) || 0)).slice(0, 60).map((q) => q.symbol);
+    const rt = await bounded('STOCKBIT_REALTIME', 8000, () => stockbitGateway.getRealtimeQuotes(rtSymbols, { timeoutMs:7500 })).catch((error) => ({ quotes:{}, errors:[error.message] }));
+    realtimeQuotes = rt.quotes || {};
+    diagnostics.realtimeQuoteCount = Object.keys(realtimeQuotes).length;
+    if (rt.errors?.length) diagnostics.realtimeQuoteErrors = rt.errors.slice(0, 5);
+  }
   for (const symbol of symbols) {
-    const q = provider.quotes?.[symbol] || { symbol, yahooSymbol:`${symbol}.JK`, lastPrice:null, previousClose:null, timestamp:generatedAt, source:'none' };
+    const baseQuote = provider.quotes?.[symbol];
+    const q = (baseQuote && realtimeQuotes[symbol] ? applyRealtimeQuote(baseQuote, realtimeQuotes[symbol], now) : baseQuote) || { symbol, yahooSymbol:`${symbol}.JK`, lastPrice:null, previousClose:null, timestamp:generatedAt, source:'none' };
     if (corruptOneSymbol && symbol === symbols[0]) {
       q.lastPrice = -1;
       q.previousClose = 0;

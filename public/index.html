@@ -1581,7 +1581,8 @@ function renderDashboard() {
   var gainers = enriched.slice().sort(function(a,b){return b.pctChg-a.pctChg;}).slice(0,8);
   var chgColor= num(ihsg.chg)>=0?C.green:C.pink;
   var fcBadge = badgeHTML(STATE.freshness, freshnessColor(STATE.freshness), freshnessColor(STATE.freshness)+'18', 9, true);
-  var mktBadge= ihsg.marketState==='REGULAR'?badgeHTML('BUKA',C.green,'rgba(0,255,156,.12)',9,true):badgeHTML('TUTUP',C.ter,'rgba(255,255,255,.06)',9,true);
+  var mktOpen = ['REGULAR','MORNING','AFTERNOON','PRE_CLOSE'].indexOf(ihsg.marketState) !== -1;
+  var mktBadge= mktOpen?badgeHTML('BUKA',C.green,'rgba(0,255,156,.12)',9,true):ihsg.marketState==='LUNCH_BREAK'?badgeHTML('ISTIRAHAT',C.yellow,'rgba(255,207,37,.12)',9,true):badgeHTML('TUTUP',C.ter,'rgba(255,255,255,.06)',9,true);
 
   var tabs=[{id:'bow',label:'BOW',count:enriched.filter(isBowVisible).length,color:C.green},
             {id:'buy',label:'BUY',count:enriched.filter(function(s){return s.trading.action==='BUY';}).length,color:C.green},
