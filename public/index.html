@@ -1538,7 +1538,7 @@ function recommendationPanelHTML(enriched) {
 // PAGE: DASHBOARD
 // ----
 // ----
-// UPDATE LOG (dashboard): what changed in the engine, newest first. Keep entries short and factual.
+// UPDATE LOG (settings tab): what changed in the engine, newest first. Keep entries short and factual.
 // ----
 var UPDATE_LOG = [
   { date:'2026-12-03', title:'Filter riset konfluensi untuk STRONG BUY', items:[
@@ -1614,7 +1614,6 @@ function renderDashboard() {
       ['SELL',enriched.filter(function(s){return s.trading.action==='SELL';}).length,C.pink],
       ['NAIK',enriched.filter(function(s){return s.pctChg>0;}).length,C.green]]
      .map(function(m){return '<div style="text-align:center;"><div class="mono" style="font-size:17px;font-weight:800;color:'+m[2]+';">'+m[1]+'</div><div style="font-size:8px;color:'+C.ter+';">'+m[0]+'</div></div>';}).join('')+'</div></div>'
-    +updateLogHTML()
     +recommendationPanelHTML(enriched)
     +'<div style="margin-bottom:12px;"><div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:8px;"><span style="font-size:11px;font-weight:700;color:'+C.green+';letter-spacing:.06em;">TOP BUY SIGNALS</span><button onclick="showPage(\'signals\')" style="color:'+C.cyan+';font-size:11px;">Semua &gt;</button></div>'
     +(buys.length?'<div class="hscroll">'+buys.slice(0,8).map(miniCardHTML).join('')+'</div>':'<div style="padding:12px;background:rgba(255,255,255,.035);border:1px solid rgba(255,255,255,.08);border-radius:12px;color:'+C.ter+';font-size:11px;line-height:1.45;">Belum ada BUY valid dari auto scan saat ini. Kandidat yang naik tetap tampil di Top Gainers dan proxy akumulasi/distribusi.</div>')+'</div>'
@@ -2130,6 +2129,9 @@ function renderSettings() {
       ['Volume Spike','15%',C.yellow],['Freq Pressure','10%',C.purple],['Risk Penalty','-10%',C.pink]]
      .map(function(m){return '<div style="display:flex;justify-content:space-between;padding:6px 0;border-bottom:1px solid rgba(255,255,255,.04);"><div style="display:flex;align-items:center;gap:7px;"><div style="width:6px;height:6px;border-radius:50%;background:'+m[2]+';flex-shrink:0;"></div><span style="font-size:11px;color:'+C.ter+';">'+m[0]+'</span></div><span class="mono" style="font-size:12px;font-weight:700;color:'+m[2]+';">'+m[1]+'</span></div>';}).join('')
     +'</div>'
+
+    // UPDATE LOG (engine changes)
+    +updateLogHTML()
 
     // SYNC LOG
     +(syncLogRows.length
