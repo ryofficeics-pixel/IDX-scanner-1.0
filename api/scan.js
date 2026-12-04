@@ -21,6 +21,7 @@ const ipotFlow = require('../lib/providers/ipotFlow');
 const historyRouter = require('../lib/providers/historyRouter');
 const tvChart = require('../lib/providers/tradingViewChartProvider');
 const stockbitGateway = require('../lib/providers/stockbitGatewayProvider');
+const stockbitDirect = require('../lib/providers/stockbitDirect');
 const { applyRealtimeQuote } = require('../lib/market/realtimeOverlay');
 const { researchConfluence, applyConfluence } = require('../lib/engine/researchConfluence');
 const tradingCalendar = require('../lib/market/holidays');
@@ -314,9 +315,16 @@ module.exports = async function handler(req, res) {
   // Real-time overlay (optional Stockbit gateway): free feeds lag ~10 min, so candidates get the
   // live last price during continuous trading. Failure keeps the delayed quote.
   let realtimeQuotes = {};
-  if (!debug && stockbitGateway.configurationStatus().configured && ['MORNING', 'AFTERNOON', 'PRE_CLOSE'].includes(session.status)) {
+  // Serverless session in Redis (STOCKBIT_REFRESH_TOKEN) is preferred; the self-hosted gateway is the alternative.
+  const realtimeSource = stockbitDirect.configurationStatus().configured ? 'stockbit-direct'
+    : stockbitGateway.configurationStatus().configured ? 'stockbit-gateway' : null;
+  if (!debug && realtimeSource && ['MORNING', 'AFTERNOON', 'PRE_CLOSE'].includes(session.status)) {
     const rtSymbols = candidates.slice().sort((a, b) => (Number(b.volume) * Number(b.lastPrice) || 0) - (Number(a.volume) * Number(a.lastPrice) || 0)).slice(0, 60).map((q) => q.symbol);
-    const rt = await bounded('STOCKBIT_REALTIME', 8000, () => stockbitGateway.getRealtimeQuotes(rtSymbols, { timeoutMs:7500 })).catch((error) => ({ quotes:{}, errors:[error.message] }));
+    const fetchRealtime = realtimeSource === 'stockbit-direct'
+      ? () => stockbitDirect.getRealtimeQuotes(rtSymbols)
+      : () => stockbitGateway.getRealtimeQuotes(rtSymbols, { timeoutMs:7500 });
+    const rt = await bounded('STOCKBIT_REALTIME', 9000, fetchRealtime).catch((error) => ({ quotes:{}, errors:[error.message] }));
+    diagnostics.realtimeSource = realtimeSource;
     realtimeQuotes = rt.quotes || {};
     diagnostics.realtimeQuoteCount = Object.keys(realtimeQuotes).length;
     if (rt.errors?.length) diagnostics.realtimeQuoteErrors = rt.errors.slice(0, 5);
