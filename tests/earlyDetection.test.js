@@ -367,3 +367,20 @@ test('production and replay exclude lunch-boundary and closing-auction bars iden
 });
 
 module.exports = { bars, dailyHistory, signalAt };
+
+test('in-progress off-grid provider bar is dropped so trigger velocity stays computable', () => {
+  const start = Date.parse('2026-12-04T02:00:00Z');
+  const bars = Array.from({ length:12 }, (_, i) => {
+    const close = 1000 + i * 5;
+    return { timestamp:new Date(start + i * BAR_MS).toISOString(), open:close - 5, high:close + 2, low:close - 6, close, volume:1000 + i * 300 };
+  });
+  // Yahoo appends a live bar stamped at the quote time, not on the 5m grid.
+  bars.push({ timestamp:new Date(start + 11 * BAR_MS + 4 * 60000 + 20000).toISOString(), open:1060, high:1060, low:1060, close:1060, volume:0 });
+  const now = new Date(start + 15 * BAR_MS);
+  const current = partitionIntraday(bars, now).current;
+  assert.equal(current.length, 12);
+  assert.ok(current.every((bar) => Date.parse(bar.timestamp) % BAR_MS === 0));
+  const trigger = triggerFeatures({}, current, { status:'MORNING', now });
+  assert.ok(trigger.priceVelocity > 0);
+  assert.notEqual(trigger.volumeAcceleration, null);
+});
